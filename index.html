@@ -14,6 +14,7 @@
       --primary: #1677ff;
       --border: #d0d7de;
       --success: #1a7f37;
+      --danger: #cf222e;
     }
     * { box-sizing: border-box; }
     body {
@@ -35,7 +36,8 @@
     h2 { font-size: 15px; margin: 0 0 12px; color: var(--text); }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    input, textarea, select {
+    .req { color: var(--danger); font-weight: 700; }
+    input, textarea {
       width: 100%;
       padding: 9px 10px;
       border: 1px solid var(--border);
@@ -48,11 +50,6 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       line-height: 1.5;
       white-space: pre-wrap;
-    }
-    textarea.json-box {
-      min-height: 88px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
     }
     .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     button {
@@ -68,6 +65,15 @@
     .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
     .preview { max-width: 100%; max-height: 220px; border-radius: 8px; margin-top: 8px; display: none; }
     .status { font-size: 13px; color: var(--primary); margin-top: 8px; min-height: 18px; word-break: break-all; }
+    .review-box {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid #91caff;
+      background: #f0f7ff;
+      border-radius: 10px;
+      display: none;
+    }
+    .review-title { font-size: 14px; font-weight: 600; color: #0958d9; margin-bottom: 8px; }
     .report-img-wrap { margin-top: 12px; display: none; }
     .report-img-wrap img {
       width: 100%;
@@ -76,14 +82,13 @@
       border: 1px solid var(--border);
       display: block;
     }
-    details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
       <h1>门店业绩与成本日报生成器</h1>
-      <div class="hint">支持直接识别“营业构成”列表截图自动填表与求和；本地记忆累计数据；支持一键复制并保存日报长图。</div>
+      <div class="hint">门店名称、累计实收与累计成本会自动保存在本地浏览器；上传截图后先核对修改识别结果，确认后再填入下方表单。</div>
     </div>
 
     <div class="card">
@@ -126,25 +131,37 @@
     </div>
 
     <div class="card">
-      <h2>2. 上传“营业构成”截图 &amp; 输入订货金额</h2>
+      <h2>2. 上传营业截图 &amp; 输入订货金额</h2>
       <input id="imgInput" type="file" accept="image/*" />
       <img id="previewImg" class="preview" alt="截图预览" />
       <div class="btns">
         <button id="reOcrBtn">重新识别截图</button>
-        <button id="copyPromptBtn">复制 AI 纠错提示词</button>
       </div>
       <div class="status" id="ocrStatus"></div>
 
-      <details style="margin-top:10px;">
-        <summary>免 API 网页 AI 纠错回填（仅在极个别漏字时使用）</summary>
-        <div class="hint">点“复制 AI 纠错提示词”→ 到免费 AI 网页发图+粘贴 → 把返回的 JSON 贴下方并点“导入 JSON 修正”。</div>
-        <div style="margin-top:8px;">
-          <textarea id="aiJsonInput" class="json-box" placeholder='{"revTotal":5776.03,"revDine":4697,"revDelivery":1079.03,"grossTotal":6296.8,"grossDine":4817.8,"grossDelivery":1479,"discDine":120.8,"discDelivery":399.97}'></textarea>
+      <div id="reviewBox" class="review-box">
+        <div class="review-title">识别结果确认与修改（请核对后点击“确认并填入下方”）</div>
+        <div class="row">
+          <div><label>实收营业额</label><input id="rv_revTotal" type="number" step="0.01" /></div>
+          <div><label>堂食实收</label><input id="rv_revDine" type="number" step="0.01" /></div>
+          <div><label>外卖实收</label><input id="rv_revDelivery" type="number" step="0.01" /></div>
         </div>
-        <div class="btns"><button id="importJsonBtn">导入 JSON 修正</button></div>
-      </details>
+        <div class="row" style="margin-top:8px;">
+          <div><label>应收营业额</label><input id="rv_grossTotal" type="number" step="0.01" /></div>
+          <div><label>堂食应收</label><input id="rv_grossDine" type="number" step="0.01" /></div>
+          <div><label>外卖应收</label><input id="rv_grossDelivery" type="number" step="0.01" /></div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <div><label>堂食优惠</label><input id="rv_discDine" type="number" step="0.01" /></div>
+          <div><label>外卖优惠</label><input id="rv_discDelivery" type="number" step="0.01" /></div>
+        </div>
+        <div class="btns">
+          <button class="primary" id="confirmFillBtn">确认并填入下方</button>
+          <button id="cancelReviewBtn">放弃本次识别</button>
+        </div>
+      </div>
 
-      <div class="row" style="margin-top:10px;">
+      <div class="row" style="margin-top:12px;">
         <div><label>实收营业额</label><input id="revTotal" type="number" step="0.01" /></div>
         <div><label>堂食实收</label><input id="revDine" type="number" step="0.01" /></div>
         <div><label>外卖实收</label><input id="revDelivery" type="number" step="0.01" /></div>
@@ -157,7 +174,10 @@
       <div class="row" style="margin-top:10px;">
         <div><label>堂食优惠</label><input id="discDine" type="number" step="0.01" /></div>
         <div><label>外卖优惠</label><input id="discDelivery" type="number" step="0.01" /></div>
-        <div><label>今日订货/原材料成本（元）</label><input id="todayCost" type="number" step="0.01" placeholder="必填" /></div>
+        <div>
+          <label>今日订货/原材料成本（元）<span class="req">必填</span></label>
+          <input id="todayCost" type="number" step="0.01" />
+        </div>
       </div>
       <div class="btns">
         <button class="primary" id="genBtn">生成日报</button>
@@ -183,9 +203,13 @@
 
   <script>
     const STORAGE_KEY = "store_daily_report_v1";
+    const FIELD_KEYS = [
+      "revTotal", "revDine", "revDelivery",
+      "grossTotal", "grossDine", "grossDelivery",
+      "discDine", "discDelivery"
+    ];
     let currentFile = null;
     let lastCalc = null;
-    let lastOcrRaw = "";
 
     function todayISO() {
       const d = new Date();
@@ -220,35 +244,55 @@
       document.getElementById("ocrStatus").textContent = "基础设置已保存";
     }
 
-    function fillFields(obj) {
-      const map = [
-        ["revTotal", obj.revTotal],
-        ["revDine", obj.revDine],
-        ["revDelivery", obj.revDelivery],
-        ["grossTotal", obj.grossTotal],
-        ["grossDine", obj.grossDine],
-        ["grossDelivery", obj.grossDelivery],
-        ["discDine", obj.discDine],
-        ["discDelivery", obj.discDelivery],
-      ];
-      for (const [id, val] of map) {
-        if (val !== undefined && val !== null && val !== "" && Number.isFinite(Number(val))) {
-          document.getElementById(id).value = Number(val);
-        }
+    function openReviewBox(obj) {
+      for (const k of FIELD_KEYS) {
+        const v = obj[k];
+        document.getElementById("rv_" + k).value =
+          (v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v))) ? Number(v) : "";
       }
+      document.getElementById("reviewBox").style.display = "block";
     }
 
-    async function cropListBlob(file) {
+    function confirmReviewToForm() {
+      for (const k of FIELD_KEYS) {
+        const v = document.getElementById("rv_" + k).value;
+        if (v !== "") {
+          document.getElementById(k).value = v;
+        }
+      }
+      document.getElementById("reviewBox").style.display = "none";
+      document.getElementById("ocrStatus").textContent = "已确认并填入下方输入框，请核对订货成本后生成日报。";
+    }
+
+    async function cropToBlob(file, xRatio, yRatio, wRatio, hRatio, scale = 2.5, binarize = true) {
       const bmp = await createImageBitmap(file);
-      const sy = Math.round(bmp.height * 0.31);
-      const sh = Math.round(bmp.height * 0.63);
-      const scale = 2;
+      const sx = Math.round(bmp.width * xRatio);
+      const sy = Math.round(bmp.height * yRatio);
+      const sw = Math.round(bmp.width * wRatio);
+      const sh = Math.round(bmp.height * hRatio);
+
       const canvas = document.createElement("canvas");
-      canvas.width = bmp.width * scale;
-      canvas.height = sh * scale;
+      canvas.width = Math.round(sw * scale);
+      canvas.height = Math.round(sh * scale);
       const ctx = canvas.getContext("2d");
-      ctx.drawImage(bmp, 0, sy, bmp.width, sh, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+
+      if (binarize) {
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          const boosted = gray < 155 ? 0 : 255;
+          d[i] = d[i + 1] = d[i + 2] = boosted;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
       return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    }
+
+    function extractNums(text) {
+      const clean = text.replace(/,/g, "");
+      return (clean.match(/\d+\.\d{1,2}/g) || []).map(Number).filter(Number.isFinite);
     }
 
     function parseMoneyFromSection(sectionText, labelRegex) {
@@ -256,57 +300,80 @@
       return m ? Number(m[1].replace(/,/g, "")) : null;
     }
 
-    function parseCompositionText(rawText) {
-      const text = rawText.replace(/\r/g, "").replace(/[ \t]+/g, " ");
-      const dineIdx = text.search(/店内销售/);
-      const delivIdx = text.search(/美团外卖|外卖/);
+    async function recognizeScreenshot(file) {
+      // 先尝试识别“营业构成”列表截图
+      const listBlob = await cropToBlob(file, 0.0, 0.31, 1.0, 0.63, 2.0, false);
+      const listRes = await Tesseract.recognize(listBlob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
+      const listText = (listRes.data.text || "").replace(/\r/g, "").replace(/[ \t]+/g, " ");
 
-      let dineSec = "";
-      let delivSec = "";
-      if (dineIdx !== -1 && delivIdx !== -1) {
-        if (dineIdx < delivIdx) {
-          dineSec = text.slice(dineIdx, delivIdx);
-          delivSec = text.slice(delivIdx);
+      if (/店内销售|美团外卖/.test(listText)) {
+        const dineIdx = listText.search(/店内销售/);
+        const delivIdx = listText.search(/美团外卖|外卖/);
+        let dineSec = "";
+        let delivSec = "";
+        if (dineIdx !== -1 && delivIdx !== -1) {
+          if (dineIdx < delivIdx) {
+            dineSec = listText.slice(dineIdx, delivIdx);
+            delivSec = listText.slice(delivIdx);
+          } else {
+            delivSec = listText.slice(delivIdx, dineIdx);
+            dineSec = listText.slice(dineIdx);
+          }
+        } else if (dineIdx !== -1) {
+          dineSec = listText.slice(dineIdx);
         } else {
-          delivSec = text.slice(delivIdx, dineIdx);
-          dineSec = text.slice(dineIdx);
+          delivSec = listText.slice(delivIdx);
         }
-      } else if (dineIdx !== -1) {
-        dineSec = text.slice(dineIdx);
-      } else if (delivIdx !== -1) {
-        delivSec = text.slice(delivIdx);
+
+        const grossDine = parseMoneyFromSection(dineSec, "营业额");
+        const revDine = parseMoneyFromSection(dineSec, "营业收入");
+        const discDine = parseMoneyFromSection(dineSec, "优惠金额");
+
+        const grossDelivery = parseMoneyFromSection(delivSec, "营业额");
+        const revDelivery = parseMoneyFromSection(delivSec, "营业收入");
+        const discDelivery = parseMoneyFromSection(delivSec, "优惠金额");
+
+        const grossTotal = (grossDine != null && grossDelivery != null)
+          ? Number((grossDine + grossDelivery).toFixed(2)) : null;
+        const revTotal = (revDine != null && revDelivery != null)
+          ? Number((revDine + revDelivery).toFixed(2)) : null;
+
+        const parsed = { grossTotal, grossDine, grossDelivery, revTotal, revDine, revDelivery, discDine, discDelivery };
+        const hit = Object.values(parsed).filter((v) => v != null).length;
+        openReviewBox(parsed);
+        document.getElementById("ocrStatus").textContent =
+          `识别完成（列表模式，命中 ${hit}/8 项），请在上方确认或修改后再填入。`;
+        return;
       }
 
-      const grossDine = parseMoneyFromSection(dineSec, "营业额");
-      const revDine = parseMoneyFromSection(dineSec, "营业收入");
-      const discDine = parseMoneyFromSection(dineSec, "优惠金额");
+      // 否则走三列横向卡片裁切识别
+      const [leftBlob, midBlob, rightBlob] = await Promise.all([
+        cropToBlob(file, 0.01, 0.08, 0.31, 0.84, 2.5, true),
+        cropToBlob(file, 0.34, 0.08, 0.31, 0.84, 2.5, true),
+        cropToBlob(file, 0.67, 0.08, 0.31, 0.84, 2.5, true),
+      ]);
+      const [r1, r2, r3] = await Promise.all([
+        Tesseract.recognize(leftBlob, "eng", { tessedit_pageseg_mode: "6" }),
+        Tesseract.recognize(midBlob, "eng", { tessedit_pageseg_mode: "6" }),
+        Tesseract.recognize(rightBlob, "eng", { tessedit_pageseg_mode: "6" }),
+      ]);
+      const n1 = extractNums(r1.data.text);
+      const n2 = extractNums(r2.data.text);
+      const n3 = extractNums(r3.data.text);
 
-      const grossDelivery = parseMoneyFromSection(delivSec, "营业额");
-      const revDelivery = parseMoneyFromSection(delivSec, "营业收入");
-      const discDelivery = parseMoneyFromSection(delivSec, "优惠金额");
-
-      const grossTotal = (grossDine != null && grossDelivery != null)
-        ? Number((grossDine + grossDelivery).toFixed(2))
-        : null;
-      const revTotal = (revDine != null && revDelivery != null)
-        ? Number((revDine + revDelivery).toFixed(2))
-        : null;
-
-      return { grossTotal, grossDine, grossDelivery, revTotal, revDine, revDelivery, discDine, discDelivery };
-    }
-
-    async function recognizeComposition(file) {
-      const blob = await cropListBlob(file);
-      const res = await Tesseract.recognize(blob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
-      const raw = res.data.text || "";
-      lastOcrRaw = raw.replace(/\s+/g, " ").trim().slice(0, 260);
-      const parsed = parseCompositionText(raw);
-      fillFields(parsed);
-
-      const hitCount = Object.values(parsed).filter((v) => v != null).length;
-      document.getElementById("ocrStatus").textContent = hitCount >= 6
-        ? `识别完成（已自动填入 ${hitCount}/8 项，请核对订货成本后生成）`
-        : `部分识别（${hitCount}/8 项），漏填项可手动改或用 AI 纠错。`;
+      const parsed = {
+        revTotal: n1[0],
+        revDine: n1[1],
+        revDelivery: n1[2],
+        grossTotal: n2[0],
+        grossDine: n2[1],
+        grossDelivery: n2[2],
+        discDine: n3.length >= 3 ? n3[1] : n3[0],
+        discDelivery: n3.length >= 3 ? n3[2] : n3[1],
+      };
+      openReviewBox(parsed);
+      document.getElementById("ocrStatus").textContent =
+        `识别完成（左:${n1.join("/") || "无"} | 中:${n2.join("/") || "无"} | 右:${n3.join("/") || "无"}），请在上方确认或修改后再填入。`;
     }
 
     document.getElementById("imgInput").addEventListener("change", async (e) => {
@@ -316,11 +383,12 @@
       const img = document.getElementById("previewImg");
       img.src = URL.createObjectURL(file);
       img.style.display = "block";
-      document.getElementById("ocrStatus").textContent = "正在识别营业构成截图...";
+      document.getElementById("ocrStatus").textContent = "正在识别截图...";
       try {
-        await recognizeComposition(file);
+        await recognizeScreenshot(file);
       } catch (err) {
-        document.getElementById("ocrStatus").textContent = `识别失败：${err.message}，请手动填写。`;
+        openReviewBox({});
+        document.getElementById("ocrStatus").textContent = `识别失败（${err.message}），可在上方手动填写确认后填入。`;
       }
     });
 
@@ -328,35 +396,16 @@
       if (!currentFile) return;
       document.getElementById("ocrStatus").textContent = "正在重新识别...";
       try {
-        await recognizeComposition(currentFile);
+        await recognizeScreenshot(currentFile);
       } catch (err) {
         document.getElementById("ocrStatus").textContent = `重新识别失败：${err.message}`;
       }
     });
 
-    document.getElementById("copyPromptBtn").addEventListener("click", async () => {
-      const prompt = [
-        "请根据我上传的“营业构成”截图，只输出一行 JSON（不要解释、不要代码块）：",
-        '{"revTotal":数字,"revDine":数字,"revDelivery":数字,"grossTotal":数字,"grossDine":数字,"grossDelivery":数字,"discDine":数字,"discDelivery":数字}',
-        `OCR参考：${lastOcrRaw || "无"}`
-      ].join("\n");
-      await navigator.clipboard.writeText(prompt);
-      document.getElementById("ocrStatus").textContent = "已复制 AI 纠错提示词。";
-    });
-
-    document.getElementById("importJsonBtn").addEventListener("click", () => {
-      const raw = document.getElementById("aiJsonInput").value.trim();
-      const match = raw.match(/\{[\s\S]*\}/);
-      if (!match) {
-        document.getElementById("ocrStatus").textContent = "未检测到有效 JSON。";
-        return;
-      }
-      try {
-        fillFields(JSON.parse(match[0]));
-        document.getElementById("ocrStatus").textContent = "已导入修正结果。";
-      } catch (err) {
-        document.getElementById("ocrStatus").textContent = `JSON 解析失败：${err.message}`;
-      }
+    document.getElementById("confirmFillBtn").addEventListener("click", confirmReviewToForm);
+    document.getElementById("cancelReviewBtn").addEventListener("click", () => {
+      document.getElementById("reviewBox").style.display = "none";
+      document.getElementById("ocrStatus").textContent = "已放弃本次识别结果。";
     });
 
     function fmt(n) {
@@ -483,8 +532,7 @@
       generateReport();
     });
     document.getElementById("clearTodayBtn").addEventListener("click", () => {
-      ["revTotal","revDine","revDelivery","grossTotal","grossDine","grossDelivery","discDine","discDelivery","todayCost"]
-        .forEach(id => document.getElementById(id).value = "");
+      [...FIELD_KEYS, "todayCost"].forEach(id => document.getElementById(id).value = "");
       document.getElementById("ocrStatus").textContent = "已清空今日输入";
     });
     document.getElementById("copyBtn").addEventListener("click", async () => {
