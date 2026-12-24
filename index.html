@@ -63,7 +63,15 @@
     button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
     button.success { background: var(--success); color: #fff; border-color: var(--success); }
     .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
-    .preview { max-width: 100%; max-height: 220px; border-radius: 8px; margin-top: 8px; display: none; }
+    .preview {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      margin-top: 8px;
+      display: none;
+      cursor: zoom-in;
+      border: 1px solid var(--border);
+    }
     .status { font-size: 13px; color: var(--primary); margin-top: 8px; min-height: 18px; word-break: break-all; }
     .review-box {
       margin-top: 12px;
@@ -82,13 +90,72 @@
       border: 1px solid var(--border);
       display: block;
     }
+
+    /* 放大预览遮罩与缩放方框 */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(2px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      touch-action: none;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-stage {
+      position: relative;
+      width: min(94vw, 680px);
+      height: min(72vh, 620px);
+      background: #0b1120;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+      touch-action: none;
+    }
+    .lightbox-stage img {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      max-width: 100%;
+      max-height: 100%;
+      transform-origin: center center;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+    .lightbox-bar {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .lightbox-bar button {
+      background: rgba(255, 255, 255, 0.94);
+      color: #111827;
+      border: none;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+    }
+    .lightbox-tip {
+      margin-top: 6px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.92);
+      text-align: center;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
       <h1>门店业绩与成本日报生成器</h1>
-      <div class="hint">门店名称、累计实收与累计成本会自动保存在本地浏览器；上传截图后先核对修改识别结果，确认后再填入下方表单。</div>
+      <div class="hint">门店名称、累计实收与累计成本会自动保存在本地浏览器；上传截图后点击预览可缩放核对，确认修改后再填入下方表单。</div>
     </div>
 
     <div class="card">
@@ -133,10 +200,11 @@
     <div class="card">
       <h2>2. 上传营业截图 &amp; 输入订货金额</h2>
       <input id="imgInput" type="file" accept="image/*" />
-      <img id="previewImg" class="preview" alt="截图预览" />
+      <img id="previewImg" class="preview" alt="截图预览（点击放大）" title="点击放大预览" />
+      <div class="hint" id="previewHint" style="display:none;">点击上方图片可放大缩放核对，点击空白处关闭。</div>
       <div class="btns">
-        <button id="reListBtn">按“营业构成”重认</button>
-        <button id="reCardsBtn">按“三列卡片”重认</button>
+        <button id="reListBtn">按“截图”重新解析</button>
+        <button id="reCardsBtn">按“照片”重新解析</button>
       </div>
       <div class="status" id="ocrStatus"></div>
 
@@ -200,6 +268,20 @@
         <img id="reportImgPreview" alt="日报长图预览" />
       </div>
     </div>
+  </div>
+
+  <!-- 点击放大预览遮罩 -->
+  <div id="lightbox" class="lightbox" aria-hidden="true">
+    <div id="lightboxStage" class="lightbox-stage">
+      <img id="lightboxImg" alt="放大预览图" />
+    </div>
+    <div class="lightbox-bar">
+      <button type="button" id="zoomInBtn">放大 (+)</button>
+      <button type="button" id="zoomOutBtn">缩小 (-)</button>
+      <button type="button" id="zoomResetBtn">重置</button>
+      <button type="button" id="closeLightboxBtn">关闭</button>
+    </div>
+    <div class="lightbox-tip">双指捏合缩放 / 单指拖动平移 / 双击重置 / 点方框外关闭</div>
   </div>
 
   <script>
@@ -290,18 +372,26 @@
     }
 
     function extractMoneyList(text) {
-      return (text.replace(/,/g, "").match(/\d+\.\d{1,2}/g) || [])
-        .map(Number)
-        .filter((n) => Number.isFinite(n) && n < 1000000);
+      const lines = text.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      const nums = [];
+      for (const line of lines) {
+        if (line.includes("%") || line.includes("单")) continue;
+        const matches = line.replace(/,/g, "").match(/\d+\.\d{1,2}/g) || [];
+        for (const m of matches) {
+          const n = Number(m);
+          if (Number.isFinite(n) && n < 1000000) nums.push(n);
+        }
+      }
+      return nums;
     }
 
-    function parseListSection(sectionText) {
+    function parseLabeledSection(sectionText) {
       const lines = sectionText.split(/\n+/).map((s) => s.trim()).filter(Boolean);
       const pick = (label) => {
         const line = lines.find((l) => l.includes(label) && !l.includes("%") && !l.includes("单"));
         if (!line) return null;
-        const m = line.match(/([\d,]+\.\d{1,2})/);
-        return m ? Number(m[1].replace(/,/g, "")) : null;
+        const m = line.replace(/,/g, "").match(/(\d+\.\d{1,2})/);
+        return m ? Number(m[1]) : null;
       };
       return {
         gross: pick("营业额"),
@@ -311,51 +401,67 @@
     }
 
     async function recognizeAsList(file) {
-      const [labelBlob, valBlob] = await Promise.all([
-        cropToBlob(file, 0.03, 0.30, 0.45, 0.65, 2.0, false),
-        cropToBlob(file, 0.52, 0.30, 0.45, 0.65, 2.0, false),
+      const [listBlob, labelBlob] = await Promise.all([
+        cropToBlob(file, 0.0, 0.30, 1.0, 0.65, 2.0, false),
+        cropToBlob(file, 0.03, 0.30, 0.94, 0.65, 2.0, false),
       ]);
-      const [rLbl, rVal] = await Promise.all([
-        Tesseract.recognize(labelBlob, "chi_sim", { tessedit_pageseg_mode: "6" }),
-        Tesseract.recognize(valBlob, "eng", { tessedit_pageseg_mode: "6" }),
-      ]);
+      const r = await Tesseract.recognize(listBlob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
+      const rawText = (r.data.text || "").replace(/\r/g, "");
 
-      const lblText = rLbl.data.text || "";
-      const nums = extractMoneyList(rVal.data.text || "");
-      const hasListCue = /店内|美团|外卖|营业|优惠/.test(lblText);
-
-      // 营业构成列表顺序：店内(营业额, 营业收入, 优惠) + 外卖(营业额, 营业收入, 优惠)
-      let parsed = {};
-      if (nums.length >= 6) {
-        const grossDine = nums[0];
-        const revDine = nums[1];
-        const discDine = nums[2];
-        const grossDelivery = nums[3];
-        const revDelivery = nums[4];
-        const discDelivery = nums[5];
-        parsed = {
-          grossDine,
-          grossDelivery,
-          grossTotal: Number((grossDine + grossDelivery).toFixed(2)),
-          revDine,
-          revDelivery,
-          revTotal: Number((revDine + revDelivery).toFixed(2)),
-          discDine,
-          discDelivery,
-        };
-      } else {
-        const dine = parseListSection(lblText);
-        parsed = {
-          grossDine: dine.gross,
-          revDine: dine.rev,
-          discDine: dine.disc,
-        };
+      const dineIdx = rawText.search(/店内销售/);
+      const delivIdx = rawText.search(/美团外卖|外卖/);
+      let dineSec = "";
+      let delivSec = "";
+      if (dineIdx !== -1 && delivIdx !== -1) {
+        if (dineIdx < delivIdx) {
+          dineSec = rawText.slice(dineIdx, delivIdx);
+          delivSec = rawText.slice(delivIdx);
+        } else {
+          delivSec = rawText.slice(delivIdx, dineIdx);
+          dineSec = rawText.slice(dineIdx);
+        }
+      } else if (dineIdx !== -1) {
+        dineSec = rawText.slice(dineIdx);
+      } else if (delivIdx !== -1) {
+        delivSec = rawText.slice(delivIdx);
       }
 
+      const dine = parseLabeledSection(dineSec);
+      const deliv = parseLabeledSection(delivSec);
+
+      let grossDine = dine.gross;
+      let revDine = dine.rev;
+      let discDine = dine.disc;
+      let grossDelivery = deliv.gross;
+      let revDelivery = deliv.rev;
+      let discDelivery = deliv.disc;
+
+      // 若分段标签漏认，仅对缺失项按过滤后的金额列表兜底，避免把占比塞入
+      const nums = extractMoneyList(rawText);
+      const moneyOnly = nums.filter((n) => n >= 10 || n === 0);
+      if (grossDine == null && revDine == null && moneyOnly.length >= 6) {
+        grossDine = moneyOnly[0];
+        revDine = moneyOnly[1];
+        discDine = discDine ?? moneyOnly[2];
+        grossDelivery = grossDelivery ?? moneyOnly[3];
+        revDelivery = revDelivery ?? moneyOnly[4];
+        discDelivery = discDelivery ?? moneyOnly[5];
+      }
+
+      const grossTotal = (grossDine != null && grossDelivery != null)
+        ? Number((grossDine + grossDelivery).toFixed(2)) : null;
+      const revTotal = (revDine != null && revDelivery != null)
+        ? Number((revDine + revDelivery).toFixed(2)) : null;
+
+      const parsed = {
+        grossTotal, grossDine, grossDelivery,
+        revTotal, revDine, revDelivery,
+        discDine, discDelivery
+      };
       openReviewBox(parsed);
       const hit = Object.values(parsed).filter((v) => v != null).length;
       document.getElementById("ocrStatus").textContent =
-        `营业构成识别完成（${hasListCue ? "列表特征命中" : "按列表兜底"}，抓到 ${nums.length} 个金额，填入 ${hit}/8 项），请核对后确认。`;
+        `截图解析完成（已提取 ${hit}/8 项，已过滤占比/单量），请在上方核对后确认。`;
       return hit;
     }
 
@@ -386,7 +492,7 @@
       };
       openReviewBox(parsed);
       document.getElementById("ocrStatus").textContent =
-        `三列卡片识别完成（左:${n1.join("/") || "无"} | 中:${n2.join("/") || "无"} | 右:${n3.join("/") || "无"}），请核对后确认。`;
+        `照片解析完成（左:${n1.join("/") || "无"} | 中:${n2.join("/") || "无"} | 右:${n3.join("/") || "无"}），请在上方核对后确认。`;
     }
 
     async function autoRecognize(file) {
@@ -394,13 +500,103 @@
       const isTallList = bmp.height / bmp.width > 1.45;
       if (isTallList) {
         const hit = await recognizeAsList(file);
-        if (hit < 4) {
-          await recognizeAsCards(file);
-        }
+        if (hit < 3) await recognizeAsCards(file);
       } else {
         await recognizeAsCards(file);
       }
     }
+
+    // 图片缩放预览逻辑（方框内双指缩放 + 单指拖动 + 点击遮罩关闭）
+    const lightbox = document.getElementById("lightbox");
+    const lightboxStage = document.getElementById("lightboxStage");
+    const lightboxImg = document.getElementById("lightboxImg");
+    let scale = 1, tx = 0, ty = 0;
+    let pointers = new Map();
+    let lastPinchDist = null;
+    let lastTap = 0;
+
+    function applyTransform() {
+      lightboxImg.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(${scale})`;
+    }
+
+    function resetTransform() {
+      scale = 1; tx = 0; ty = 0;
+      applyTransform();
+    }
+
+    function openLightbox(src) {
+      lightboxImg.src = src;
+      resetTransform();
+      lightbox.classList.add("open");
+      lightbox.setAttribute("aria-hidden", "false");
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove("open");
+      lightbox.setAttribute("aria-hidden", "true");
+      pointers.clear();
+      lastPinchDist = null;
+    }
+
+    document.getElementById("previewImg").addEventListener("click", (e) => {
+      if (e.currentTarget.src) openLightbox(e.currentTarget.src);
+    });
+    document.getElementById("closeLightboxBtn").addEventListener("click", closeLightbox);
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    document.getElementById("zoomInBtn").addEventListener("click", () => {
+      scale = Math.min(5, Number((scale + 0.4).toFixed(2)));
+      applyTransform();
+    });
+    document.getElementById("zoomOutBtn").addEventListener("click", () => {
+      scale = Math.max(1, Number((scale - 0.4).toFixed(2)));
+      if (scale === 1) { tx = 0; ty = 0; }
+      applyTransform();
+    });
+    document.getElementById("zoomResetBtn").addEventListener("click", resetTransform);
+
+    lightboxStage.addEventListener("pointerdown", (e) => {
+      lightboxStage.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        const now = Date.now();
+        if (now - lastTap < 280) resetTransform();
+        lastTap = now;
+      }
+      if (pointers.size === 2) {
+        const pts = [...pointers.values()];
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
+    });
+
+    lightboxStage.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pointers.size === 1 && scale > 1) {
+        tx += e.clientX - prev.x;
+        ty += e.clientY - prev.y;
+        applyTransform();
+      } else if (pointers.size === 2) {
+        const pts = [...pointers.values()];
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (lastPinchDist) {
+          scale = Math.min(5, Math.max(1, scale * (dist / lastPinchDist)));
+          if (scale === 1) { tx = 0; ty = 0; }
+          applyTransform();
+        }
+        lastPinchDist = dist;
+      }
+    });
+
+    const releasePointer = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) lastPinchDist = null;
+    };
+    lightboxStage.addEventListener("pointerup", releasePointer);
+    lightboxStage.addEventListener("pointercancel", releasePointer);
 
     document.getElementById("imgInput").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
@@ -409,24 +605,25 @@
       const img = document.getElementById("previewImg");
       img.src = URL.createObjectURL(file);
       img.style.display = "block";
-      document.getElementById("ocrStatus").textContent = "正在识别截图...";
+      document.getElementById("previewHint").style.display = "block";
+      document.getElementById("ocrStatus").textContent = "正在解析截图...";
       try {
         await autoRecognize(file);
       } catch (err) {
         openReviewBox({});
-        document.getElementById("ocrStatus").textContent = `识别失败（${err.message}），可在上方手动填写后确认。`;
+        document.getElementById("ocrStatus").textContent = `解析失败（${err.message}），可在上方手动填写后确认。`;
       }
     });
 
     document.getElementById("reListBtn").addEventListener("click", async () => {
       if (!currentFile) return;
-      document.getElementById("ocrStatus").textContent = "正在按“营业构成”识别...";
+      document.getElementById("ocrStatus").textContent = "正在按“截图”重新解析...";
       await recognizeAsList(currentFile);
     });
 
     document.getElementById("reCardsBtn").addEventListener("click", async () => {
       if (!currentFile) return;
-      document.getElementById("ocrStatus").textContent = "正在按“三列卡片”识别...";
+      document.getElementById("ocrStatus").textContent = "正在按“照片”重新解析...";
       await recognizeAsCards(currentFile);
     });
 
