@@ -35,7 +35,7 @@
     h2 { font-size: 15px; margin: 0 0 12px; color: var(--text); }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    input, textarea, select {
+    input, textarea {
       width: 100%;
       padding: 9px 10px;
       border: 1px solid var(--border);
@@ -58,19 +58,11 @@
       cursor: pointer;
       font-size: 14px;
     }
-    button.primary {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
-    button.success {
-      background: var(--success);
-      color: #fff;
-      border-color: var(--success);
-    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.success { background: var(--success); color: #fff; border-color: var(--success); }
     .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
     .preview { max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 8px; display: none; }
-    .status { font-size: 13px; color: var(--primary); margin-top: 6px; min-height: 18px; }
+    .status { font-size: 13px; color: var(--primary); margin-top: 6px; min-height: 18px; word-break: break-all; }
   </style>
 </head>
 <body>
@@ -120,7 +112,7 @@
     </div>
 
     <div class="card">
-      <h2>2. 上传营业截图 & 输入订货金额</h2>
+      <h2>2. 上传营业截图 &amp; 输入订货金额</h2>
       <input id="imgInput" type="file" accept="image/*" />
       <img id="previewImg" class="preview" alt="截图预览" />
       <div class="status" id="ocrStatus"></div>
@@ -142,12 +134,13 @@
       </div>
       <div class="btns">
         <button class="primary" id="genBtn">生成日报</button>
+        <button id="clearTodayBtn">清空今日输入</button>
       </div>
     </div>
 
     <div class="card">
       <h2>3. 生成结果（可直接复制）</h2>
-      <textarea id="output" class="output" readonly></textarea>
+      <textarea id="output" class="output"></textarea>
       <div class="btns">
         <button class="success" id="copyBtn">一键复制</button>
         <button id="commitCumBtn">确认并更新为“昨日累计”（供明天用）</button>
@@ -192,23 +185,57 @@
       document.getElementById("ocrStatus").textContent = "基础设置已保存";
     }
 
-    function parseNumbersFromOCR(text) {
-      const clean = text.replace(/,/g, "");
-      const pick = (patterns) => {
-        for (const re of patterns) {
-          const m = clean.match(re);
-          if (m && m[1]) return Number(m[1]);
-        }
-        return "";
-      };
-      return {
-        revTotal: pick([/营业收入[^\d]*([\d.]+)/, /实收[^\d]*([\d.]+)/]),
-        revDine: pick([/店内销售[^\d]*([\d.]+)/]),
-        revDelivery: pick([/美团外卖[^\d]*([\d.]+)/]),
-        grossTotal: pick([/营业额[^\d]*([\d.]+)/]),
-        discDine: pick([/优惠金额[\s\S]*?店内销售[^\d]*([\d.]+)/]),
-        discDelivery: pick([/优惠金额[\s\S]*?美团外卖[^\d]*([\d.]+)/]),
-      };
+    async function cropToBlob(file, xRatio, yRatio, wRatio, hRatio) {
+      const bmp = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width * wRatio);
+      canvas.height = Math.round(bmp.height * hRatio);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(
+        bmp,
+        Math.round(bmp.width * xRatio),
+        Math.round(bmp.height * yRatio),
+        canvas.width,
+        canvas.height,
+        0, 0, canvas.width, canvas.height
+      );
+      return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    }
+
+    function extractNums(text) {
+      return (text.replace(/,/g, "").match(/\d+\.\d{1,2}/g) || []).map(Number);
+    }
+
+    async function recognizeThreeCards(file) {
+      const [leftBlob, midBlob, rightBlob] = await Promise.all([
+        cropToBlob(file, 0.0, 0.0, 0.36, 1.0),
+        cropToBlob(file, 0.34, 0.0, 0.34, 1.0),
+        cropToBlob(file, 0.66, 0.0, 0.34, 1.0),
+      ]);
+
+      const [r1, r2, r3] = await Promise.all([
+        Tesseract.recognize(leftBlob, "eng"),
+        Tesseract.recognize(midBlob, "eng"),
+        Tesseract.recognize(rightBlob, "eng"),
+      ]);
+
+      const n1 = extractNums(r1.data.text);
+      const n2 = extractNums(r2.data.text);
+      const n3 = extractNums(r3.data.text);
+
+      if (n1[0] != null) document.getElementById("revTotal").value = n1[0];
+      if (n1[1] != null) document.getElementById("revDine").value = n1[1];
+      if (n1[2] != null) document.getElementById("revDelivery").value = n1[2];
+
+      if (n2[0] != null) document.getElementById("grossTotal").value = n2[0];
+      if (n2[1] != null) document.getElementById("grossDine").value = n2[1];
+      if (n2[2] != null) document.getElementById("grossDelivery").value = n2[2];
+
+      if (n3[1] != null) document.getElementById("discDine").value = n3[1];
+      if (n3[2] != null) document.getElementById("discDelivery").value = n3[2];
+
+      document.getElementById("ocrStatus").textContent =
+        `识别完成（左:${n1.join("/")} | 中:${n2.join("/")} | 右:${n3.join("/")}），请核对后生成。`;
     }
 
     document.getElementById("imgInput").addEventListener("change", async (e) => {
@@ -219,17 +246,8 @@
       img.style.display = "block";
       const status = document.getElementById("ocrStatus");
       status.textContent = "正在识别截图数据...";
-
       try {
-        const res = await Tesseract.recognize(file, "chi_sim+eng");
-        const parsed = parseNumbersFromOCR(res.data.text || "");
-        if (parsed.revTotal !== "") document.getElementById("revTotal").value = parsed.revTotal;
-        if (parsed.revDine !== "") document.getElementById("revDine").value = parsed.revDine;
-        if (parsed.revDelivery !== "") document.getElementById("revDelivery").value = parsed.revDelivery;
-        if (parsed.grossTotal !== "") document.getElementById("grossTotal").value = parsed.grossTotal;
-        if (parsed.discDine !== "") document.getElementById("discDine").value = parsed.discDine;
-        if (parsed.discDelivery !== "") document.getElementById("discDelivery").value = parsed.discDelivery;
-        status.textContent = "识别完成，请核对数字并输入今日订货金额后点击“生成日报”。";
+        await recognizeThreeCards(file);
       } catch (err) {
         status.textContent = "识别失败，请手动填写营业数据。";
       }
@@ -304,6 +322,12 @@
     document.getElementById("genBtn").addEventListener("click", () => {
       saveBase();
       generateReport();
+    });
+
+    document.getElementById("clearTodayBtn").addEventListener("click", () => {
+      ["revTotal","revDine","revDelivery","grossTotal","grossDine","grossDelivery","discDine","discDelivery","todayCost"]
+        .forEach(id => document.getElementById(id).value = "");
+      document.getElementById("ocrStatus").textContent = "已清空今日输入";
     });
 
     document.getElementById("copyBtn").addEventListener("click", async () => {
