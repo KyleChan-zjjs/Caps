@@ -135,7 +135,8 @@
       <input id="imgInput" type="file" accept="image/*" />
       <img id="previewImg" class="preview" alt="截图预览" />
       <div class="btns">
-        <button id="reOcrBtn">重新识别截图</button>
+        <button id="reListBtn">按“营业构成”重认</button>
+        <button id="reCardsBtn">按“三列卡片”重认</button>
       </div>
       <div class="status" id="ocrStatus"></div>
 
@@ -256,9 +257,7 @@
     function confirmReviewToForm() {
       for (const k of FIELD_KEYS) {
         const v = document.getElementById("rv_" + k).value;
-        if (v !== "") {
-          document.getElementById(k).value = v;
-        }
+        if (v !== "") document.getElementById(k).value = v;
       }
       document.getElementById("reviewBox").style.display = "none";
       document.getElementById("ocrStatus").textContent = "已确认并填入下方输入框，请核对订货成本后生成日报。";
@@ -290,63 +289,77 @@
       return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     }
 
-    function extractNums(text) {
-      const clean = text.replace(/,/g, "");
-      return (clean.match(/\d+\.\d{1,2}/g) || []).map(Number).filter(Number.isFinite);
+    function extractMoneyList(text) {
+      return (text.replace(/,/g, "").match(/\d+\.\d{1,2}/g) || [])
+        .map(Number)
+        .filter((n) => Number.isFinite(n) && n < 1000000);
     }
 
-    function parseMoneyFromSection(sectionText, labelRegex) {
-      const m = sectionText.match(new RegExp(`${labelRegex}[^\\d\\n]*([\\d,]+\\.\\d{1,2})`));
-      return m ? Number(m[1].replace(/,/g, "")) : null;
+    function parseListSection(sectionText) {
+      const lines = sectionText.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      const pick = (label) => {
+        const line = lines.find((l) => l.includes(label) && !l.includes("%") && !l.includes("单"));
+        if (!line) return null;
+        const m = line.match(/([\d,]+\.\d{1,2})/);
+        return m ? Number(m[1].replace(/,/g, "")) : null;
+      };
+      return {
+        gross: pick("营业额"),
+        rev: pick("营业收入"),
+        disc: pick("优惠金额"),
+      };
     }
 
-    async function recognizeScreenshot(file) {
-      // 先尝试识别“营业构成”列表截图
-      const listBlob = await cropToBlob(file, 0.0, 0.31, 1.0, 0.63, 2.0, false);
-      const listRes = await Tesseract.recognize(listBlob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
-      const listText = (listRes.data.text || "").replace(/\r/g, "").replace(/[ \t]+/g, " ");
+    async function recognizeAsList(file) {
+      const [labelBlob, valBlob] = await Promise.all([
+        cropToBlob(file, 0.03, 0.30, 0.45, 0.65, 2.0, false),
+        cropToBlob(file, 0.52, 0.30, 0.45, 0.65, 2.0, false),
+      ]);
+      const [rLbl, rVal] = await Promise.all([
+        Tesseract.recognize(labelBlob, "chi_sim", { tessedit_pageseg_mode: "6" }),
+        Tesseract.recognize(valBlob, "eng", { tessedit_pageseg_mode: "6" }),
+      ]);
 
-      if (/店内销售|美团外卖/.test(listText)) {
-        const dineIdx = listText.search(/店内销售/);
-        const delivIdx = listText.search(/美团外卖|外卖/);
-        let dineSec = "";
-        let delivSec = "";
-        if (dineIdx !== -1 && delivIdx !== -1) {
-          if (dineIdx < delivIdx) {
-            dineSec = listText.slice(dineIdx, delivIdx);
-            delivSec = listText.slice(delivIdx);
-          } else {
-            delivSec = listText.slice(delivIdx, dineIdx);
-            dineSec = listText.slice(dineIdx);
-          }
-        } else if (dineIdx !== -1) {
-          dineSec = listText.slice(dineIdx);
-        } else {
-          delivSec = listText.slice(delivIdx);
-        }
+      const lblText = rLbl.data.text || "";
+      const nums = extractMoneyList(rVal.data.text || "");
+      const hasListCue = /店内|美团|外卖|营业|优惠/.test(lblText);
 
-        const grossDine = parseMoneyFromSection(dineSec, "营业额");
-        const revDine = parseMoneyFromSection(dineSec, "营业收入");
-        const discDine = parseMoneyFromSection(dineSec, "优惠金额");
-
-        const grossDelivery = parseMoneyFromSection(delivSec, "营业额");
-        const revDelivery = parseMoneyFromSection(delivSec, "营业收入");
-        const discDelivery = parseMoneyFromSection(delivSec, "优惠金额");
-
-        const grossTotal = (grossDine != null && grossDelivery != null)
-          ? Number((grossDine + grossDelivery).toFixed(2)) : null;
-        const revTotal = (revDine != null && revDelivery != null)
-          ? Number((revDine + revDelivery).toFixed(2)) : null;
-
-        const parsed = { grossTotal, grossDine, grossDelivery, revTotal, revDine, revDelivery, discDine, discDelivery };
-        const hit = Object.values(parsed).filter((v) => v != null).length;
-        openReviewBox(parsed);
-        document.getElementById("ocrStatus").textContent =
-          `识别完成（列表模式，命中 ${hit}/8 项），请在上方确认或修改后再填入。`;
-        return;
+      // 营业构成列表顺序：店内(营业额, 营业收入, 优惠) + 外卖(营业额, 营业收入, 优惠)
+      let parsed = {};
+      if (nums.length >= 6) {
+        const grossDine = nums[0];
+        const revDine = nums[1];
+        const discDine = nums[2];
+        const grossDelivery = nums[3];
+        const revDelivery = nums[4];
+        const discDelivery = nums[5];
+        parsed = {
+          grossDine,
+          grossDelivery,
+          grossTotal: Number((grossDine + grossDelivery).toFixed(2)),
+          revDine,
+          revDelivery,
+          revTotal: Number((revDine + revDelivery).toFixed(2)),
+          discDine,
+          discDelivery,
+        };
+      } else {
+        const dine = parseListSection(lblText);
+        parsed = {
+          grossDine: dine.gross,
+          revDine: dine.rev,
+          discDine: dine.disc,
+        };
       }
 
-      // 否则走三列横向卡片裁切识别
+      openReviewBox(parsed);
+      const hit = Object.values(parsed).filter((v) => v != null).length;
+      document.getElementById("ocrStatus").textContent =
+        `营业构成识别完成（${hasListCue ? "列表特征命中" : "按列表兜底"}，抓到 ${nums.length} 个金额，填入 ${hit}/8 项），请核对后确认。`;
+      return hit;
+    }
+
+    async function recognizeAsCards(file) {
       const [leftBlob, midBlob, rightBlob] = await Promise.all([
         cropToBlob(file, 0.01, 0.08, 0.31, 0.84, 2.5, true),
         cropToBlob(file, 0.34, 0.08, 0.31, 0.84, 2.5, true),
@@ -357,9 +370,9 @@
         Tesseract.recognize(midBlob, "eng", { tessedit_pageseg_mode: "6" }),
         Tesseract.recognize(rightBlob, "eng", { tessedit_pageseg_mode: "6" }),
       ]);
-      const n1 = extractNums(r1.data.text);
-      const n2 = extractNums(r2.data.text);
-      const n3 = extractNums(r3.data.text);
+      const n1 = extractMoneyList(r1.data.text);
+      const n2 = extractMoneyList(r2.data.text);
+      const n3 = extractMoneyList(r3.data.text);
 
       const parsed = {
         revTotal: n1[0],
@@ -373,7 +386,20 @@
       };
       openReviewBox(parsed);
       document.getElementById("ocrStatus").textContent =
-        `识别完成（左:${n1.join("/") || "无"} | 中:${n2.join("/") || "无"} | 右:${n3.join("/") || "无"}），请在上方确认或修改后再填入。`;
+        `三列卡片识别完成（左:${n1.join("/") || "无"} | 中:${n2.join("/") || "无"} | 右:${n3.join("/") || "无"}），请核对后确认。`;
+    }
+
+    async function autoRecognize(file) {
+      const bmp = await createImageBitmap(file);
+      const isTallList = bmp.height / bmp.width > 1.45;
+      if (isTallList) {
+        const hit = await recognizeAsList(file);
+        if (hit < 4) {
+          await recognizeAsCards(file);
+        }
+      } else {
+        await recognizeAsCards(file);
+      }
     }
 
     document.getElementById("imgInput").addEventListener("change", async (e) => {
@@ -385,21 +411,23 @@
       img.style.display = "block";
       document.getElementById("ocrStatus").textContent = "正在识别截图...";
       try {
-        await recognizeScreenshot(file);
+        await autoRecognize(file);
       } catch (err) {
         openReviewBox({});
-        document.getElementById("ocrStatus").textContent = `识别失败（${err.message}），可在上方手动填写确认后填入。`;
+        document.getElementById("ocrStatus").textContent = `识别失败（${err.message}），可在上方手动填写后确认。`;
       }
     });
 
-    document.getElementById("reOcrBtn").addEventListener("click", async () => {
+    document.getElementById("reListBtn").addEventListener("click", async () => {
       if (!currentFile) return;
-      document.getElementById("ocrStatus").textContent = "正在重新识别...";
-      try {
-        await recognizeScreenshot(currentFile);
-      } catch (err) {
-        document.getElementById("ocrStatus").textContent = `重新识别失败：${err.message}`;
-      }
+      document.getElementById("ocrStatus").textContent = "正在按“营业构成”识别...";
+      await recognizeAsList(currentFile);
+    });
+
+    document.getElementById("reCardsBtn").addEventListener("click", async () => {
+      if (!currentFile) return;
+      document.getElementById("ocrStatus").textContent = "正在按“三列卡片”识别...";
+      await recognizeAsCards(currentFile);
     });
 
     document.getElementById("confirmFillBtn").addEventListener("click", confirmReviewToForm);
