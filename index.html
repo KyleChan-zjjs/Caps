@@ -131,7 +131,6 @@
       font-size: 13.5px;
     }
     button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
-    button.success { background: var(--success); color: #fff; border-color: var(--success); }
     button.danger-ghost { color: var(--danger); border-color: #f5c2c7; background: #fff8f8; }
     .rec-group {
       display: inline-flex;
@@ -150,11 +149,16 @@
       line-height: 1.1;
     }
     .hint { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+    .preview-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
     .preview {
-      max-width: 100%;
+      max-width: 48%;
       max-height: 190px;
       border-radius: 8px;
-      margin-top: 8px;
       display: none;
       cursor: zoom-in;
       border: 1px solid var(--border);
@@ -291,7 +295,7 @@
       <h1>使用说明</h1>
       <ol class="guide-list">
         <li><strong>按日记忆与回填</strong>：切换“日期”时会自动调出该日已保存的数据；首次录入或修改后生成日报，系统会同步存入本地日历账本。</li>
-        <li><strong>优先截图解析</strong>：支持单张完整长图或多张截图合并（自动累加美团外卖、淘宝闪购等外卖平台）；识别结果先进入“确认与修改”面板，核对无误再点“确认并填入下方”。</li>
+        <li><strong>单张或两张截图解析</strong>：传 1 张完整营业构成图直接识别；传 2 张重叠截图自动按区块去重合并，并累加美团外卖、淘宝闪购等外卖平台[span_10](start_span)[span_10](end_span)[span_11](start_span)[span_11](end_span)[span_12](start_span)[span_12](end_span)[span_13](start_span)[span_13](end_span)。</li>
         <li><strong>成本必填与累计安全</strong>：“今日订货/原材料成本”为必填项；更新“昨日累计”时会防同日误加，并支持“撤销上次累计更新”。</li>
         <li><strong>复制、存图与月报查看</strong>：生成后可直接点右侧大号“一键复制”或导出长图；底部可按年/月调取明细。</li>
       </ol>
@@ -349,15 +353,19 @@
     <div class="card">
       <h2>2. 上传营业截图 &amp; 输入订货金额</h2>
       <input id="imgInput" type="file" accept="image/*" multiple />
-      <div class="hint">可一次选 1 张完整营业构成图，或按住多选 2 张截图合并识别。</div>
-      <img id="previewImg" class="preview" alt="截图预览（点击放大）" title="点击放大预览" />
-      <div class="hint" id="previewHint" style="display:none;">点击上方图片可放大缩放核对，点击方框外关闭。</div>
+      <div class="hint">选 1 张图走“单张截图解析”；选 2 张图走“两张截图合并解析”（自动去重重叠区块）。</div>
+      <div class="preview-strip">
+        <img id="previewImg1" class="preview" alt="截图1预览（点击放大）" title="点击放大预览" />
+        <img id="previewImg2" class="preview" alt="截图2预览（点击放大）" title="点击放大预览" />
+      </div>
+      <div class="hint" id="previewHint" style="display:none;">点击预览图可放大缩放核对，点击方框外关闭。</div>
       <div class="btns">
         <div class="rec-group">
-          <button id="reListBtn" class="recommend-btn">按“截图”重新解析</button>
+          <button id="parseSingleBtn" class="recommend-btn">单张截图解析</button>
           <span class="rec-tag">推荐</span>
         </div>
-        <button id="reCardsBtn">按“照片”重新解析</button>
+        <button id="parsePairBtn">两张截图合并解析</button>
+        <button id="swapPairBtn" style="display:none;">交换两张顺序并重算</button>
       </div>
       <div class="status" id="ocrStatus"></div>
 
@@ -477,7 +485,6 @@
       "grossTotal", "grossDine", "grossDelivery",
       "discDine", "discDelivery"
     ];
-    let currentFile = null;
     let currentFiles = [];
     let lastCalc = null;
 
@@ -604,13 +611,19 @@
       }
     }
 
-    function openReviewBox(obj) {
+    function openReviewBox(obj, extraNote = "") {
       for (const k of FIELD_KEYS) {
         const v = obj[k];
         document.getElementById("rv_" + k).value =
           (v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v))) ? Number(v) : "";
       }
       checkReviewDeviation();
+      const warnEl = document.getElementById("reviewWarn");
+      if (extraNote) {
+        const prev = warnEl.style.display === "block" ? warnEl.textContent + "；" : "";
+        warnEl.textContent = prev + extraNote;
+        warnEl.style.display = "block";
+      }
       document.getElementById("reviewBox").style.display = "block";
     }
 
@@ -627,37 +640,77 @@
       document.getElementById("ocrStatus").textContent = "已确认并填入下方输入框，请核对成本后生成日报。";
     }
 
-    async function cropToBlob(file, xRatio, yRatio, wRatio, hRatio, scale = 2.5, binarize = true) {
+    async function cropToBlob(file, xRatio, yRatio, wRatio, hRatio, scale = 1.8) {
       const bmp = await createImageBitmap(file);
       const sx = Math.round(bmp.width * xRatio);
       const sy = Math.round(bmp.height * yRatio);
       const sw = Math.round(bmp.width * wRatio);
       const sh = Math.round(bmp.height * hRatio);
 
+      const maxWidth = 1600;
+      const effScale = Math.min(scale, maxWidth / Math.max(sw, 1));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(sw * scale);
-      canvas.height = Math.round(sh * scale);
+      canvas.width = Math.max(1, Math.round(sw * effScale));
+      canvas.height = Math.max(1, Math.round(sh * effScale));
       const ctx = canvas.getContext("2d");
       ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-
-      if (binarize) {
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const d = imgData.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          const boosted = gray < 155 ? 0 : 255;
-          d[i] = d[i + 1] = d[i + 2] = boosted;
-        }
-        ctx.putImageData(imgData, 0, 0);
-      }
       return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    }
+
+    function normalizeTitle(rawTitle) {
+      if (/店內|店内|堂食/.test(rawTitle)) return "店内销售";
+      if (/美團|美团/.test(rawTitle)) return "美团外卖";
+      if (/淘寶|淘宝|閃購|闪购/.test(rawTitle)) return "淘宝闪购";
+      if (/餓了么|饿了么/.test(rawTitle)) return "饿了么";
+      if (/京東|京东/.test(rawTitle)) return "京东外卖";
+      if (/抖音/.test(rawTitle)) return "抖音外卖";
+      return "其他外卖";
+    }
+
+    function splitSections(rawText) {
+      const headerRegex = /(店內銷售|店内销售|美團外賣|美团外卖|淘寶閃購|淘宝闪购|閃購|闪购|餓了么|饿了么|京東外賣|京东外卖|抖音外賣|抖音外卖|堂食|外賣|外卖)/g;
+      const matches = [...rawText.matchAll(headerRegex)];
+      if (!matches.length) return [];
+      const sections = [];
+      for (let i = 0; i < matches.length; i++) {
+        const start = matches[i].index;
+        const end = i + 1 < matches.length ? matches[i + 1].index : rawText.length;
+        sections.push({
+          key: normalizeTitle(matches[i][1]),
+          body: rawText.slice(start, end),
+        });
+      }
+      return sections;
+    }
+
+    function parseLabeledSection(sectionText) {
+      const lines = sectionText.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      const pick = (patterns) => {
+        for (const p of patterns) {
+          const line = lines.find((l) => p.test(l) && !l.includes("%") && !l.includes("单") && !l.includes("單"));
+          if (line) {
+            const m = line.replace(/,/g, "").match(/(\d+\.\d{1,2})/);
+            if (m) return Number(m[1]);
+          }
+        }
+        return null;
+      };
+      return {
+        gross: pick([/營業額|营业额/]),
+        rev: pick([/營業收入|营业收入/]),
+        disc: pick([/優惠金額|优惠金额/]),
+      };
+    }
+
+    function sectionCompleteness(sec) {
+      return [sec.gross, sec.rev, sec.disc].filter((v) => v != null).length;
     }
 
     function extractMoneyList(text) {
       const lines = text.split(/\n+/).map((s) => s.trim()).filter(Boolean);
       const nums = [];
       for (const line of lines) {
-        if (line.includes("%") || line.includes("单")) continue;
+        if (line.includes("%") || line.includes("单") || line.includes("單")) continue;
         const matches = line.replace(/,/g, "").match(/\d+\.\d{1,2}/g) || [];
         for (const m of matches) {
           const n = Number(m);
@@ -667,149 +720,128 @@
       return nums;
     }
 
-    function parseLabeledSection(sectionText) {
-      const lines = sectionText.split(/\n+/).map((s) => s.trim()).filter(Boolean);
-      const pick = (label) => {
-        const line = lines.find((l) => l.includes(label) && !l.includes("%") && !l.includes("单"));
-        if (!line) return null;
-        const m = line.replace(/,/g, "").match(/(\d+\.\d{1,2})/);
-        return m ? Number(m[1]) : null;
-      };
-      return {
-        gross: pick("营业额"),
-        rev: pick("营业收入"),
-        disc: pick("优惠金额"),
-      };
-    }
-
-    function splitSections(rawText) {
-      const headerRegex = /(店内销售|美团外卖|淘宝闪购|饿了么|京东外卖|抖音外卖|外卖)/g;
-      const matches = [...rawText.matchAll(headerRegex)];
-      if (!matches.length) return [];
-      const sections = [];
-      for (let i = 0; i < matches.length; i++) {
-        const start = matches[i].index;
-        const end = i + 1 < matches.length ? matches[i + 1].index : rawText.length;
-        sections.push({ title: matches[i][1], body: rawText.slice(start, end) });
-      }
-      return sections;
-    }
-
-    function parseSingleImageSections(rawText) {
+    async function ocrOneScreenshot(file) {
+      const blob = await cropToBlob(file, 0.0, 0.12, 1.0, 0.86, 1.8);
+      const r = await Tesseract.recognize(blob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
+      const rawText = (r.data.text || "").replace(/\r/g, "");
       const sections = splitSections(rawText);
-      let dine = { gross: null, rev: null, disc: null, has: false };
-      let deliv = { gross: 0, rev: 0, disc: 0, count: 0 };
+      const map = new Map();
 
       for (const sec of sections) {
         const parsed = parseLabeledSection(sec.body);
-        const hasAny = parsed.gross != null || parsed.rev != null || parsed.disc != null;
-        if (!hasAny) continue;
-
-        if (sec.title === "店内销售") {
-          dine = {
-            gross: parsed.gross ?? dine.gross,
-            rev: parsed.rev ?? dine.rev,
-            disc: parsed.disc ?? dine.disc,
-            has: true,
-          };
-        } else {
-          deliv.gross = addMoney(deliv.gross, parsed.gross);
-          deliv.rev = addMoney(deliv.rev, parsed.rev);
-          deliv.disc = addMoney(deliv.disc, parsed.disc);
-          deliv.count += 1;
+        if (sectionCompleteness(parsed) === 0) continue;
+        const prev = map.get(sec.key);
+        if (!prev || sectionCompleteness(parsed) > sectionCompleteness(prev)) {
+          map.set(sec.key, parsed);
         }
       }
-      return { dine, deliv };
+      return { rawText, sectionsMap: map };
     }
 
-    async function recognizeAsList(files) {
-      const fileList = Array.isArray(files) ? files : [files];
-      let dine = { gross: null, rev: null, disc: null, has: false };
-      let deliv = { gross: 0, rev: 0, disc: 0, count: 0 };
-      const platformNotes = [];
-
-      for (const file of fileList) {
-        const listBlob = await cropToBlob(file, 0.0, 0.14, 1.0, 0.84, 2.2, false);
-        const r = await Tesseract.recognize(listBlob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
-        const rawText = (r.data.text || "").replace(/\r/g, "");
-
-        const one = parseSingleImageSections(rawText);
-        if (one.dine.has) {
-          dine = {
-            gross: one.dine.gross ?? dine.gross,
-            rev: one.dine.rev ?? dine.rev,
-            disc: one.dine.disc ?? dine.disc,
-            has: true,
-          };
-        }
-        if (one.deliv.count > 0) {
-          if (fileList.length === 1) {
-            deliv = one.deliv;
+    function mergeSectionMaps(maps) {
+      const merged = new Map();
+      for (const m of maps) {
+        for (const [key, val] of m.entries()) {
+          const prev = merged.get(key);
+          if (!prev) {
+            merged.set(key, { ...val });
           } else {
-            const key = `${one.deliv.gross}-${one.deliv.rev}-${one.deliv.disc}`;
-            if (!platformNotes.includes(key)) {
-              deliv.gross = addMoney(deliv.gross, one.deliv.gross);
-              deliv.rev = addMoney(deliv.rev, one.deliv.rev);
-              deliv.disc = addMoney(deliv.disc, one.deliv.disc);
-              deliv.count += one.deliv.count;
-              platformNotes.push(key);
-            }
+            merged.set(key, {
+              gross: val.gross ?? prev.gross,
+              rev: val.rev ?? prev.rev,
+              disc: val.disc ?? prev.disc,
+            });
           }
         }
+      }
+      return merged;
+    }
+
+    function buildParsedFromMerged(merged, fallbackTexts = []) {
+      const dine = merged.get("店内销售") || { gross: null, rev: null, disc: null };
+      let delivGross = null, delivRev = null, delivDisc = null;
+      const usedKeys = [];
+
+      for (const [key, val] of merged.entries()) {
+        if (key === "店内销售") continue;
+        usedKeys.push(key);
+        if (val.gross != null) delivGross = addMoney(delivGross, val.gross);
+        if (val.rev != null) delivRev = addMoney(delivRev, val.rev);
+        if (val.disc != null) delivDisc = addMoney(delivDisc, val.disc);
       }
 
       const grossDine = dine.gross;
       const revDine = dine.rev;
       const discDine = dine.disc;
-
-      const grossDelivery = deliv.count > 0 ? deliv.gross : null;
-      const revDelivery = deliv.count > 0 ? deliv.rev : null;
-      const discDelivery = deliv.count > 0 ? deliv.disc : null;
-
-      const grossTotal =
-        grossDine != null && grossDelivery != null ? addMoney(grossDine, grossDelivery) : null;
-      const revTotal =
-        revDine != null && revDelivery != null ? addMoney(revDine, revDelivery) : null;
+      const grossTotal = (grossDine != null && delivGross != null) ? addMoney(grossDine, delivGross) : null;
+      const revTotal = (revDine != null && delivRev != null) ? addMoney(revDine, delivRev) : null;
 
       const parsed = {
-        grossTotal, grossDine, grossDelivery,
-        revTotal, revDine, revDelivery,
-        discDine, discDelivery,
+        grossTotal, grossDine, grossDelivery: delivGross,
+        revTotal, revDine, revDelivery: delivRev,
+        discDine, discDelivery: delivDisc,
       };
-      openReviewBox(parsed);
 
       const hit = Object.values(parsed).filter((v) => v != null).length;
-      document.getElementById("ocrStatus").textContent =
-        `解析完成（${fileList.length} 张图，提取 ${hit}/8 项，外卖已合并 ${deliv.count} 个区块），请在上方核对后确认。`;
-      return hit;
+      if (hit === 0 && fallbackTexts.length) {
+        const nums = extractMoneyList(fallbackTexts.join("\n")).filter((n) => n >= 10 || n === 0);
+        if (nums.length >= 6) {
+          const gD = nums[0], rD = nums[1], dD = nums[2];
+          const gX = nums[3], rX = nums[4], dX = nums[5];
+          const gT2 = nums.length >= 9 ? nums[6] : null;
+          const rT2 = nums.length >= 9 ? nums[7] : null;
+          const dT2 = nums.length >= 9 ? nums[8] : null;
+          return {
+            parsed: {
+              grossDine: gD, revDine: rD, discDine: dD,
+              grossDelivery: addMoney(gX, gT2),
+              revDelivery: addMoney(rX, rT2),
+              discDelivery: addMoney(dX, dT2),
+              grossTotal: addMoney(gD, addMoney(gX, gT2)),
+              revTotal: addMoney(rD, addMoney(rX, rT2)),
+            },
+            hit: 0,
+            usedKeys,
+            fallbackUsed: true,
+          };
+        }
+      }
+      return { parsed, hit, usedKeys, fallbackUsed: false };
     }
 
-    async function recognizeAsCards(file) {
-      const [leftBlob, midBlob, rightBlob] = await Promise.all([
-        cropToBlob(file, 0.01, 0.08, 0.31, 0.84, 2.5, false),
-        cropToBlob(file, 0.34, 0.08, 0.31, 0.84, 2.5, false),
-        cropToBlob(file, 0.67, 0.08, 0.31, 0.84, 2.5, false),
-      ]);
-      const [r1, r2, r3] = await Promise.all([
-        Tesseract.recognize(leftBlob, "eng", { tessedit_pageseg_mode: "6" }),
-        Tesseract.recognize(midBlob, "eng", { tessedit_pageseg_mode: "6" }),
-        Tesseract.recognize(rightBlob, "eng", { tessedit_pageseg_mode: "6" }),
-      ]);
-      const n1 = extractMoneyList(r1.data.text);
-      const n2 = extractMoneyList(r2.data.text);
-      const n3 = extractMoneyList(r3.data.text);
-
-      const parsed = {
-        revTotal: n1[0], revDine: n1[1], revDelivery: n1[2],
-        grossTotal: n2[0], grossDine: n2[1], grossDelivery: n2[2],
-        discDine: n3.length >= 3 ? n3[1] : n3[0],
-        discDelivery: n3.length >= 3 ? n3[2] : n3[1],
-      };
-      openReviewBox(parsed);
+    async function runScreenshotParse(mode) {
+      if (!currentFiles.length) {
+        document.getElementById("ocrStatus").textContent = "请先上传截图。";
+        return;
+      }
+      const files = mode === "pair" ? currentFiles.slice(0, 2) : [currentFiles[0]];
       document.getElementById("ocrStatus").textContent =
-        `照片解析完成（左:${n1.join("/") || "无"} | 中:${n2.join("/") || "无"} | 右:${n3.join("/") || "无"}），请在上方核对后确认。`;
+        mode === "pair" ? `正在合并解析 ${files.length} 张截图（按区块去重）...` : "正在进行单张截图解析...";
+
+      try {
+        const results = [];
+        for (const f of files) {
+          results.push(await ocrOneScreenshot(f));
+        }
+        const merged = mergeSectionMaps(results.map((r) => r.sectionsMap));
+        const { parsed, hit, usedKeys, fallbackUsed } = buildParsedFromMerged(
+          merged,
+          results.map((r) => r.rawText)
+        );
+        const hasDine = merged.has("店内销售");
+        const note = fallbackUsed
+          ? "标题未识别完整，已按顺序数字兜底填入，请核对后再确认。"
+          : "";
+        openReviewBox(parsed, note);
+        document.getElementById("ocrStatus").textContent =
+          `${mode === "pair" ? "两张合并" : "单张"}解析完成（提取 ${hit}/8 项；堂食:${hasDine ? "有" : "无"}；外卖区块:${usedKeys.join("+") || "无"}）。`;
+      } catch (err) {
+        openReviewBox({}, "OCR 识别异常，可手动填写后确认。");
+        document.getElementById("ocrStatus").textContent = `解析失败：${err.message}`;
+      }
     }
 
+    // 放大预览
     const lightbox = document.getElementById("lightbox");
     const lightboxStage = document.getElementById("lightboxStage");
     const lightboxImg = document.getElementById("lightboxImg");
@@ -823,9 +855,11 @@
     function openLightbox(src) { lightboxImg.src = src; resetTransform(); lightbox.classList.add("open"); }
     function closeLightbox() { lightbox.classList.remove("open"); pointers.clear(); lastPinchDist = null; }
 
-    document.getElementById("previewImg").addEventListener("click", (e) => {
-      if (e.currentTarget.src) openLightbox(e.currentTarget.src);
-    });
+    for (const id of ["previewImg1", "previewImg2"]) {
+      document.getElementById(id).addEventListener("click", (e) => {
+        if (e.currentTarget.src) openLightbox(e.currentTarget.src);
+      });
+    }
     document.getElementById("closeLightboxBtn").addEventListener("click", closeLightbox);
     lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
     document.getElementById("zoomInBtn").addEventListener("click", () => { scale = Math.min(5, +(scale + 0.4).toFixed(2)); applyTransform(); });
@@ -866,43 +900,46 @@
     lightboxStage.addEventListener("pointerup", releasePointer);
     lightboxStage.addEventListener("pointercancel", releasePointer);
 
+    function syncPreviews() {
+      const p1 = document.getElementById("previewImg1");
+      const p2 = document.getElementById("previewImg2");
+      const swapBtn = document.getElementById("swapPairBtn");
+      const hint = document.getElementById("previewHint");
+
+      p1.style.display = "none";
+      p2.style.display = "none";
+      swapBtn.style.display = "none";
+      hint.style.display = "none";
+
+      if (currentFiles[0]) {
+        p1.src = URL.createObjectURL(currentFiles[0]);
+        p1.style.display = "block";
+        hint.style.display = "block";
+      }
+      if (currentFiles[1]) {
+        p2.src = URL.createObjectURL(currentFiles[1]);
+        p2.style.display = "block";
+        swapBtn.style.display = "inline-block";
+      }
+    }
+
     document.getElementById("imgInput").addEventListener("change", async (e) => {
       const files = [...(e.target.files || [])];
       if (!files.length) return;
-      currentFiles = files;
-      currentFile = files[0];
-
-      const img = document.getElementById("previewImg");
-      img.src = URL.createObjectURL(files[0]);
-      img.style.display = "block";
-      document.getElementById("previewHint").style.display = "block";
-      document.getElementById("ocrStatus").textContent = `正在解析 ${files.length} 张截图...`;
-
-      try {
-        const bmp = await createImageBitmap(files[0]);
-        if (bmp.height / bmp.width > 1.35) {
-          const hit = await recognizeAsList(files);
-          if (hit < 3) await recognizeAsCards(files[0]);
-        } else {
-          await recognizeAsCards(files[0]);
-        }
-      } catch (err) {
-        openReviewBox({});
-        document.getElementById("ocrStatus").textContent = `解析失败（${err.message}），可手动填写后确认。`;
-      }
+      currentFiles = files.slice(0, 2);
+      syncPreviews();
+      await runScreenshotParse(currentFiles.length >= 2 ? "pair" : "single");
     });
 
-    document.getElementById("reListBtn").addEventListener("click", async () => {
-      const targets = currentFiles.length ? currentFiles : (currentFile ? [currentFile] : []);
-      if (!targets.length) return;
-      document.getElementById("ocrStatus").textContent = "正在按“截图”重新解析（含淘宝闪购合并）...";
-      await recognizeAsList(targets);
+    document.getElementById("parseSingleBtn").addEventListener("click", () => runScreenshotParse("single"));
+    document.getElementById("parsePairBtn").addEventListener("click", () => runScreenshotParse("pair"));
+    document.getElementById("swapPairBtn").addEventListener("click", async () => {
+      if (currentFiles.length < 2) return;
+      currentFiles = [currentFiles[1], currentFiles[0]];
+      syncPreviews();
+      await runScreenshotParse("pair");
     });
-    document.getElementById("reCardsBtn").addEventListener("click", async () => {
-      if (!currentFile) return;
-      document.getElementById("ocrStatus").textContent = "正在按“照片”重新解析...";
-      await recognizeAsCards(currentFile);
-    });
+
     document.getElementById("confirmFillBtn").addEventListener("click", confirmReviewToForm);
     document.getElementById("cancelReviewBtn").addEventListener("click", () => {
       document.getElementById("reviewBox").style.display = "none";
