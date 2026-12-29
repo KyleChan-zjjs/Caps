@@ -48,6 +48,63 @@
       line-height: 1.7;
     }
     .guide-list li { margin-bottom: 2px; }
+    .store-bar {
+      background: #f0f7ff;
+      border: 1px solid #bae0ff;
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .store-bar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .store-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #0958d9;
+      background: #fff;
+      border: 1px solid #91caff;
+      border-radius: 999px;
+      padding: 3px 10px;
+    }
+    .store-controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 8px;
+      align-items: center;
+    }
+    @media (max-width: 640px) {
+      .store-controls {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .store-controls select {
+        grid-column: 1 / -1;
+      }
+    }
+    .new-store-panel {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #91caff;
+      display: none;
+    }
+    .new-store-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .new-store-row input {
+      flex: 1;
+      min-width: 180px;
+    }
     .row {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -183,7 +240,49 @@
       border-radius: 10px;
       display: none;
     }
-    .review-title { font-size: 13.5px; font-weight: 600; color: #0958d9; margin-bottom: 6px; }
+    .review-title { font-size: 13.5px; font-weight: 600; color: #0958d9; margin-bottom: 8px; }
+    .review-table-wrap {
+      overflow-x: auto;
+      border: 1px solid #bae0ff;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .review-table {
+      width: 100%;
+      min-width: 500px;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .review-table th, .review-table td {
+      padding: 6px;
+      border-bottom: 1px solid #eef2f6;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .review-table th:first-child, .review-table td:first-child {
+      text-align: left;
+      font-weight: 600;
+      color: var(--text);
+      padding-left: 8px;
+    }
+    .review-table th { background: #f8fafc; color: var(--muted); }
+    .review-table input {
+      padding: 5px 6px;
+      font-size: 13px;
+      text-align: right;
+    }
+    .review-rate {
+      display: inline-block;
+      min-width: 56px;
+      text-align: right;
+      font-weight: 600;
+      color: #334155;
+    }
+    .review-total-row td {
+      background: #e6f4ff;
+      font-weight: 700;
+      color: #0958d9;
+    }
     .danger-zone {
       margin-top: 14px;
       padding-top: 10px;
@@ -214,21 +313,21 @@
       border-radius: 10px;
       margin-top: 8px;
     }
-    table {
+    table.month-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 13px;
       background: #fff;
     }
-    th, td {
+    table.month-table th, table.month-table td {
       padding: 7px 9px;
       border-bottom: 1px solid #eef2f6;
       text-align: right;
       white-space: nowrap;
     }
-    th:first-child, td:first-child { text-align: left; }
-    th { background: #f8fafc; color: var(--muted); font-weight: 600; }
-    tr.total-row td { background: #f0f7ff; font-weight: 700; color: #0958d9; }
+    table.month-table th:first-child, table.month-table td:first-child { text-align: left; }
+    table.month-table th { background: #f8fafc; color: var(--muted); font-weight: 600; }
+    table.month-table tr.total-row td { background: #f0f7ff; font-weight: 700; color: #0958d9; }
     .backup-area { margin-top: 8px; display: none; }
 
     .lightbox {
@@ -294,18 +393,38 @@
     <div class="card">
       <h1>使用说明</h1>
       <ol class="guide-list">
-        <li><strong>按日记忆与回填</strong>：切换“日期”时会自动调出该日已保存的数据；首次录入或修改后生成日报，系统会同步存入本地日历账本。</li>
-        <li><strong>单张或两张截图解析</strong>：传 1 张完整营业构成图直接识别；传 2 张重叠截图自动按区块去重合并，并累加美团外卖、淘宝闪购等外卖平台[span_10](start_span)[span_10](end_span)[span_11](start_span)[span_11](end_span)[span_12](start_span)[span_12](end_span)[span_13](start_span)[span_13](end_span)。</li>
+        <li><strong>多店隔离与按日回填</strong>：先在下方切换或新建门店，各店累计、目标、逐日账本与月报互不串账；切换“日期”会自动调出该店当日记录。</li>
+        <li><strong>单张或两张截图解析</strong>：传 1 张完整营业构成图直接识别；传 2 张重叠截图自动按区块去重合并，并累加美团外卖、淘宝闪购等外卖平台。</li>
         <li><strong>成本必填与累计安全</strong>：“今日订货/原材料成本”为必填项；更新“昨日累计”时会防同日误加，并支持“撤销上次累计更新”。</li>
-        <li><strong>复制、存图与月报查看</strong>：生成后可直接点右侧大号“一键复制”或导出长图；底部可按年/月调取明细。</li>
+        <li><strong>复制、存图与月报查看</strong>：生成后可直接点右侧大号“一键复制”或导出长图；底部可按年/月调取当前门店明细。</li>
       </ol>
     </div>
 
     <div class="card">
-      <h2>1. 基础设置（自动记忆）</h2>
+      <h2>1. 门店切换 &amp; 基础设置（自动记忆）</h2>
+      <div class="store-bar">
+        <div class="store-bar-top">
+          <span class="store-badge" id="currentStoreBadge">当前账本：加载中</span>
+          <span class="hint" style="margin:0;">切店后自动带出对应累计与月报</span>
+        </div>
+        <div class="store-controls">
+          <select id="storeSelect" aria-label="选择门店"></select>
+          <button type="button" class="primary" id="toggleNewStoreBtn">+ 新建门店</button>
+          <button type="button" id="renameStoreBtn">重命名</button>
+        </div>
+        <div id="newStorePanel" class="new-store-panel">
+          <div class="new-store-row">
+            <input id="newStoreNameInput" placeholder="输入新门店名称，例如：7个帽（万象城店）" />
+            <button type="button" class="primary" id="createStoreBtn">保存并切换</button>
+            <button type="button" id="cancelNewStoreBtn">取消</button>
+          </div>
+          <div class="hint">新建门店默认从昨日累计 0 开始，可在下方填入该店上日累计后保存。</div>
+        </div>
+      </div>
+
       <div class="row">
         <div>
-          <label>门店名称</label>
+          <label>门店名称（日报抬头）</label>
           <input id="storeName" placeholder="例如：7个帽（大悦城店）" />
         </div>
         <div>
@@ -320,11 +439,11 @@
       <div class="row-2" style="margin-top:8px;">
         <div>
           <label>昨日/上日 月累计实收（元）</label>
-          <input id="prevCumRevenue" type="number" inputmode="decimal" step="0.01" value="187114.32" />
+          <input id="prevCumRevenue" type="number" inputmode="decimal" step="0.01" value="0" />
         </div>
         <div>
           <label>昨日/上日 月累计成本（元）</label>
-          <input id="prevCumCost" type="number" inputmode="decimal" step="0.01" value="80617.19" />
+          <input id="prevCumCost" type="number" inputmode="decimal" step="0.01" value="0" />
         </div>
         <div>
           <label>实收目标（万，可选）</label>
@@ -371,15 +490,48 @@
 
       <div id="reviewBox" class="review-box">
         <div class="review-title">识别结果确认与修改（核对后点“确认并填入下方”）</div>
-        <div class="row">
-          <div><label>实收总额</label><input id="rv_revTotal" type="number" inputmode="decimal" step="0.01" /></div>
-          <div><label>堂食实收</label><input id="rv_revDine" type="number" inputmode="decimal" step="0.01" /></div>
-          <div><label>外卖实收</label><input id="rv_revDelivery" type="number" inputmode="decimal" step="0.01" /></div>
-          <div><label>应收总额</label><input id="rv_grossTotal" type="number" inputmode="decimal" step="0.01" /></div>
-          <div><label>堂食应收</label><input id="rv_grossDine" type="number" inputmode="decimal" step="0.01" /></div>
-          <div><label>外卖应收</label><input id="rv_grossDelivery" type="number" inputmode="decimal" step="0.01" /></div>
-          <div><label>堂食优惠</label><input id="rv_discDine" type="number" inputmode="decimal" step="0.01" /></div>
-          <div><label>外卖优惠</label><input id="rv_discDelivery" type="number" inputmode="decimal" step="0.01" /></div>
+        <div class="review-table-wrap">
+          <table class="review-table">
+            <thead>
+              <tr>
+                <th>渠道</th>
+                <th>应收</th>
+                <th>优惠</th>
+                <th>实收</th>
+                <th>优惠占比</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>店内销售</td>
+                <td><input id="rv_dineGross" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><input id="rv_dineDisc" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><input id="rv_dineRev" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><span id="rv_dineRate" class="review-rate">—</span></td>
+              </tr>
+              <tr>
+                <td>美团外卖</td>
+                <td><input id="rv_meituanGross" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><input id="rv_meituanDisc" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><input id="rv_meituanRev" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><span id="rv_meituanRate" class="review-rate">—</span></td>
+              </tr>
+              <tr>
+                <td>淘宝闪购</td>
+                <td><input id="rv_taobaoGross" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><input id="rv_taobaoDisc" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><input id="rv_taobaoRev" type="number" inputmode="decimal" step="0.01" /></td>
+                <td><span id="rv_taobaoRate" class="review-rate">—</span></td>
+              </tr>
+              <tr class="review-total-row">
+                <td>合计</td>
+                <td><span id="rv_sumGross" class="review-rate">0.00</span></td>
+                <td><span id="rv_sumDisc" class="review-rate">0.00</span></td>
+                <td><span id="rv_sumRev" class="review-rate">0.00</span></td>
+                <td><span id="rv_sumRate" class="review-rate">—</span></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
         <div id="reviewWarn" class="warn-box"></div>
         <div class="btns">
@@ -449,7 +601,7 @@
         <button id="copyMonthBtn">复制月报明细</button>
       </div>
       <div class="table-wrap">
-        <table>
+        <table class="month-table">
           <thead>
             <tr>
               <th>日期</th>
@@ -480,13 +632,20 @@
 
   <script>
     const STORAGE_KEY = "store_daily_report_v2";
+    const DEFAULT_STORE_ID = "store_default";
     const FIELD_KEYS = [
       "revTotal", "revDine", "revDelivery",
       "grossTotal", "grossDine", "grossDelivery",
       "discDine", "discDelivery"
     ];
+    const REVIEW_INPUT_IDS = [
+      "rv_dineGross", "rv_dineDisc", "rv_dineRev",
+      "rv_meituanGross", "rv_meituanDisc", "rv_meituanRev",
+      "rv_taobaoGross", "rv_taobaoDisc", "rv_taobaoRev"
+    ];
     let currentFiles = [];
     let lastCalc = null;
+    let currentReviewNote = "";
 
     function todayISO() {
       const d = new Date();
@@ -498,23 +657,78 @@
       return new Date(year, month, 0).getDate();
     }
 
+    function makeEmptyStoreProfile(name) {
+      return {
+        name,
+        base: {
+          storeName: name,
+          prevCumRevenue: 0,
+          prevCumCost: 0,
+          revenueTarget: "",
+          marginTarget: "",
+          brushOrder: 0,
+        },
+        dailyRecords: {},
+        lastCumCommitDate: "",
+        prevCumSnapshot: null,
+      };
+    }
+
+    function normalizeMultiStore(rawObj) {
+      if (rawObj && rawObj.stores && typeof rawObj.stores === "object") {
+        const ids = Object.keys(rawObj.stores);
+        const activeId = rawObj.activeStoreId && rawObj.stores[rawObj.activeStoreId]
+          ? rawObj.activeStoreId
+          : (ids[0] || DEFAULT_STORE_ID);
+        if (!rawObj.stores[activeId]) {
+          rawObj.stores[DEFAULT_STORE_ID] = makeEmptyStoreProfile("7个帽（大悦城店）");
+        }
+        return {
+          version: 3,
+          activeStoreId: activeId,
+          stores: rawObj.stores,
+        };
+      }
+
+      // 兼容迁移旧版 store_daily_report_v2 结构
+      const legacyBase = (rawObj && rawObj.base) || {};
+      const legacyName = legacyBase.storeName || "7个帽（大悦城店）";
+      const profile = makeEmptyStoreProfile(legacyName);
+      profile.base = {
+        storeName: legacyName,
+        prevCumRevenue: Number(legacyBase.prevCumRevenue ?? 187114.32),
+        prevCumCost: Number(legacyBase.prevCumCost ?? 80617.19),
+        revenueTarget: legacyBase.revenueTarget ?? "",
+        marginTarget: legacyBase.marginTarget ?? "",
+        brushOrder: Number(legacyBase.brushOrder ?? 0),
+      };
+      profile.dailyRecords = (rawObj && rawObj.dailyRecords) || {};
+      profile.lastCumCommitDate = (rawObj && rawObj.lastCumCommitDate) || "";
+      profile.prevCumSnapshot = (rawObj && rawObj.prevCumSnapshot) || null;
+
+      return {
+        version: 3,
+        activeStoreId: DEFAULT_STORE_ID,
+        stores: { [DEFAULT_STORE_ID]: profile },
+      };
+    }
+
     function readStore() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : {};
-        return {
-          base: parsed.base || {},
-          dailyRecords: parsed.dailyRecords || {},
-          lastCumCommitDate: parsed.lastCumCommitDate || "",
-          prevCumSnapshot: parsed.prevCumSnapshot || null,
-        };
+        return normalizeMultiStore(parsed);
       } catch {
-        return { base: {}, dailyRecords: {}, lastCumCommitDate: "", prevCumSnapshot: null };
+        return normalizeMultiStore({});
       }
     }
 
     function writeStore(store) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    }
+
+    function getActiveProfile(store) {
+      return store.stores[store.activeStoreId];
     }
 
     function fmt(n) {
@@ -525,84 +739,154 @@
       return Number(((a || 0) + (b || 0)).toFixed(2));
     }
 
-    function loadSaved() {
+    function numOrNull(id) {
+      const v = document.getElementById(id).value;
+      if (v === "" || v == null) return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function setRateText(elId, disc, gross) {
+      const el = document.getElementById(elId);
+      if (gross == null || gross <= 0 || disc == null) {
+        el.textContent = "—";
+        return;
+      }
+      el.textContent = `${((disc / gross) * 100).toFixed(2)}%`;
+    }
+
+    function renderStoreSelect(store) {
+      const sel = document.getElementById("storeSelect");
+      const entries = Object.entries(store.stores);
+      sel.innerHTML = entries.map(([id, prof]) => `
+        <option value="${id}" ${id === store.activeStoreId ? "selected" : ""}>${prof.name}</option>
+      `).join("");
+      const active = getActiveProfile(store);
+      document.getElementById("currentStoreBadge").textContent = `当前账本：${active.name}`;
+    }
+
+    function loadActiveStoreToUI(keepDate = "") {
       const store = readStore();
-      const base = store.base;
-      document.getElementById("storeName").value = base.storeName ?? "7个帽（大悦城店）";
-      document.getElementById("prevCumRevenue").value = base.prevCumRevenue ?? 187114.32;
-      document.getElementById("prevCumCost").value = base.prevCumCost ?? 80617.19;
+      writeStore(store); // 确保旧结构完成迁移
+      renderStoreSelect(store);
+
+      const prof = getActiveProfile(store);
+      const base = prof.base || {};
+      document.getElementById("storeName").value = base.storeName ?? prof.name;
+      document.getElementById("prevCumRevenue").value = base.prevCumRevenue ?? 0;
+      document.getElementById("prevCumCost").value = base.prevCumCost ?? 0;
       document.getElementById("revenueTarget").value = base.revenueTarget ?? "";
       document.getElementById("marginTarget").value = base.marginTarget ?? "";
+      document.getElementById("brushOrder").value = base.brushOrder ?? 0;
 
-      const iso = todayISO();
+      const iso = keepDate || document.getElementById("reportDate").value || todayISO();
       document.getElementById("reportDate").value = iso;
       loadDateRecord(iso);
-      initMonthSelectors(iso);
       renderMonthTable();
       updateUndoButton();
+      lastCalc = null;
+    }
+
+    function loadSaved() {
+      const iso = todayISO();
+      document.getElementById("reportDate").value = iso;
+      initMonthSelectors(iso);
+      loadActiveStoreToUI(iso);
     }
 
     function saveBase(silent = false) {
       const store = readStore();
-      store.base = {
-        storeName: document.getElementById("storeName").value.trim(),
+      const prof = getActiveProfile(store);
+      const nameInput = document.getElementById("storeName").value.trim() || prof.name;
+      prof.name = nameInput;
+      prof.base = {
+        storeName: nameInput,
         prevCumRevenue: Number(document.getElementById("prevCumRevenue").value || 0),
         prevCumCost: Number(document.getElementById("prevCumCost").value || 0),
         revenueTarget: document.getElementById("revenueTarget").value.trim(),
         marginTarget: document.getElementById("marginTarget").value.trim(),
+        brushOrder: Number(document.getElementById("brushOrder").value || 0),
       };
       writeStore(store);
+      renderStoreSelect(store);
       if (!silent) {
-        document.getElementById("dateLoadStatus").textContent = "基础设置已保存";
+        document.getElementById("dateLoadStatus").textContent = `已保存「${prof.name}」基础设置`;
       }
     }
 
     function loadDateRecord(dateStr) {
       const store = readStore();
-      const rec = store.dailyRecords[dateStr];
+      const prof = getActiveProfile(store);
+      const rec = prof.dailyRecords[dateStr];
       if (rec) {
         for (const k of FIELD_KEYS) {
           document.getElementById(k).value = rec[k] ?? "";
         }
         document.getElementById("todayCost").value = rec.todayCost ?? "";
-        document.getElementById("brushOrder").value = rec.brushOrder ?? 0;
-        document.getElementById("dateLoadStatus").textContent = `已自动调出 ${dateStr} 的保存数据`;
+        document.getElementById("brushOrder").value = rec.brushOrder ?? (prof.base.brushOrder ?? 0);
+        document.getElementById("dateLoadStatus").textContent = `已调出「${prof.name}」${dateStr} 的保存数据`;
       } else {
         for (const k of FIELD_KEYS) document.getElementById(k).value = "";
         document.getElementById("todayCost").value = "";
-        document.getElementById("dateLoadStatus").textContent = `${dateStr} 暂无已存记录，可直接录入或上传截图`;
+        document.getElementById("brushOrder").value = prof.base.brushOrder ?? 0;
+        document.getElementById("dateLoadStatus").textContent = `「${prof.name}」${dateStr} 暂无已存记录`;
       }
     }
 
     function saveDateRecord(dateStr) {
       if (!dateStr) return;
       const store = readStore();
+      const prof = getActiveProfile(store);
       const rec = {
         brushOrder: Number(document.getElementById("brushOrder").value || 0),
         todayCost: document.getElementById("todayCost").value,
       };
-      for (const k of [...FIELD_KEYS]) {
+      for (const k of FIELD_KEYS) {
         rec[k] = document.getElementById(k).value;
       }
-      store.dailyRecords[dateStr] = rec;
+      prof.dailyRecords[dateStr] = rec;
       writeStore(store);
     }
 
-    function checkReviewDeviation() {
-      const warnEl = document.getElementById("reviewWarn");
-      const rv = (id) => {
-        const v = document.getElementById(id).value;
-        return v === "" ? null : Number(v);
-      };
+    function recalcReviewTable(extraNote = "") {
+      const dGross = numOrNull("rv_dineGross");
+      const dDisc = numOrNull("rv_dineDisc");
+      const dRev = numOrNull("rv_dineRev");
+
+      const mGross = numOrNull("rv_meituanGross");
+      const mDisc = numOrNull("rv_meituanDisc");
+      const mRev = numOrNull("rv_meituanRev");
+
+      const tGross = numOrNull("rv_taobaoGross");
+      const tDisc = numOrNull("rv_taobaoDisc");
+      const tRev = numOrNull("rv_taobaoRev");
+
+      setRateText("rv_dineRate", dDisc, dGross);
+      setRateText("rv_meituanRate", mDisc, mGross);
+      setRateText("rv_taobaoRate", tDisc, tGross);
+
+      const sumGross = addMoney(addMoney(dGross, mGross), tGross);
+      const sumDisc = addMoney(addMoney(dDisc, mDisc), tDisc);
+      const sumRev = addMoney(addMoney(dRev, mRev), tRev);
+
+      document.getElementById("rv_sumGross").textContent = fmt(sumGross);
+      document.getElementById("rv_sumDisc").textContent = fmt(sumDisc);
+      document.getElementById("rv_sumRev").textContent = fmt(sumRev);
+      document.getElementById("rv_sumRate").textContent =
+        sumGross > 0 ? `${((sumDisc / sumGross) * 100).toFixed(2)}%` : "—";
+
       const msgs = [];
-      const revT = rv("rv_revTotal"), revD = rv("rv_revDine"), revX = rv("rv_revDelivery");
-      if (revT != null && revD != null && revX != null && Math.abs((revD + revX) - revT) > 0.05) {
-        msgs.push(`实收偏差：堂食(${revD}) + 外卖(${revX}) = ${(revD + revX).toFixed(2)}，与实收总额(${revT})不符`);
-      }
-      const grT = rv("rv_grossTotal"), grD = rv("rv_grossDine"), grX = rv("rv_grossDelivery");
-      if (grT != null && grD != null && grX != null && Math.abs((grD + grX) - grT) > 0.05) {
-        msgs.push(`应收偏差：堂食(${grD}) + 外卖(${grX}) = ${(grD + grX).toFixed(2)}，与应收总额(${grT})不符`);
-      }
+      const checkRow = (name, gross, disc, rev) => {
+        if (gross != null && disc != null && rev != null && Math.abs((gross - disc) - rev) > 0.08) {
+          msgs.push(`${name}：应收(${gross}) - 优惠(${disc}) = ${(gross - disc).toFixed(2)}，与实收(${rev})不符`);
+        }
+      };
+      checkRow("店内销售", dGross, dDisc, dRev);
+      checkRow("美团外卖", mGross, mDisc, mRev);
+      checkRow("淘宝闪购", tGross, tDisc, tRev);
+      if (extraNote) msgs.push(extraNote);
+
+      const warnEl = document.getElementById("reviewWarn");
       if (msgs.length) {
         warnEl.textContent = msgs.join("；") + " —— 请核对后再确认填入。";
         warnEl.style.display = "block";
@@ -611,33 +895,69 @@
       }
     }
 
-    function openReviewBox(obj, extraNote = "") {
-      for (const k of FIELD_KEYS) {
-        const v = obj[k];
-        document.getElementById("rv_" + k).value =
+    function openReviewBox(channels, extraNote = "") {
+      currentReviewNote = extraNote;
+      const setVal = (id, v) => {
+        document.getElementById(id).value =
           (v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v))) ? Number(v) : "";
-      }
-      checkReviewDeviation();
-      const warnEl = document.getElementById("reviewWarn");
-      if (extraNote) {
-        const prev = warnEl.style.display === "block" ? warnEl.textContent + "；" : "";
-        warnEl.textContent = prev + extraNote;
-        warnEl.style.display = "block";
-      }
+      };
+      const dine = channels.dine || {};
+      const meituan = channels.meituan || {};
+      const taobao = channels.taobao || {};
+
+      setVal("rv_dineGross", dine.gross);
+      setVal("rv_dineDisc", dine.disc);
+      setVal("rv_dineRev", dine.rev);
+
+      setVal("rv_meituanGross", meituan.gross);
+      setVal("rv_meituanDisc", meituan.disc);
+      setVal("rv_meituanRev", meituan.rev);
+
+      setVal("rv_taobaoGross", taobao.gross);
+      setVal("rv_taobaoDisc", taobao.disc);
+      setVal("rv_taobaoRev", taobao.rev);
+
+      recalcReviewTable(currentReviewNote);
       document.getElementById("reviewBox").style.display = "block";
     }
 
-    for (const k of FIELD_KEYS) {
-      document.getElementById("rv_" + k).addEventListener("input", checkReviewDeviation);
+    for (const id of REVIEW_INPUT_IDS) {
+      document.getElementById(id).addEventListener("input", () => recalcReviewTable(currentReviewNote));
     }
 
     function confirmReviewToForm() {
-      for (const k of FIELD_KEYS) {
-        const v = document.getElementById("rv_" + k).value;
-        if (v !== "") document.getElementById(k).value = v;
-      }
+      const dGross = numOrNull("rv_dineGross") ?? 0;
+      const dDisc = numOrNull("rv_dineDisc") ?? 0;
+      const dRev = numOrNull("rv_dineRev") ?? 0;
+
+      const mGross = numOrNull("rv_meituanGross") ?? 0;
+      const mDisc = numOrNull("rv_meituanDisc") ?? 0;
+      const mRev = numOrNull("rv_meituanRev") ?? 0;
+
+      const tGross = numOrNull("rv_taobaoGross") ?? 0;
+      const tDisc = numOrNull("rv_taobaoDisc") ?? 0;
+      const tRev = numOrNull("rv_taobaoRev") ?? 0;
+
+      const delivGross = addMoney(mGross, tGross);
+      const delivDisc = addMoney(mDisc, tDisc);
+      const delivRev = addMoney(mRev, tRev);
+
+      const grossTotal = addMoney(dGross, delivGross);
+      const revTotal = addMoney(dRev, delivRev);
+
+      document.getElementById("grossDine").value = dGross;
+      document.getElementById("discDine").value = dDisc;
+      document.getElementById("revDine").value = dRev;
+
+      document.getElementById("grossDelivery").value = delivGross;
+      document.getElementById("discDelivery").value = delivDisc;
+      document.getElementById("revDelivery").value = delivRev;
+
+      document.getElementById("grossTotal").value = grossTotal;
+      document.getElementById("revTotal").value = revTotal;
+
       document.getElementById("reviewBox").style.display = "none";
-      document.getElementById("ocrStatus").textContent = "已确认并填入下方输入框，请核对成本后生成日报。";
+      document.getElementById("ocrStatus").textContent = "已按店内+外卖合并填入下方输入框，请核对成本后生成日报。";
     }
 
     async function cropToBlob(file, xRatio, yRatio, wRatio, hRatio, scale = 1.8) {
@@ -657,14 +977,11 @@
       return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     }
 
-    function normalizeTitle(rawTitle) {
-      if (/店內|店内|堂食/.test(rawTitle)) return "店内销售";
-      if (/美團|美团/.test(rawTitle)) return "美团外卖";
-      if (/淘寶|淘宝|閃購|闪购/.test(rawTitle)) return "淘宝闪购";
-      if (/餓了么|饿了么/.test(rawTitle)) return "饿了么";
-      if (/京東|京东/.test(rawTitle)) return "京东外卖";
-      if (/抖音/.test(rawTitle)) return "抖音外卖";
-      return "其他外卖";
+    function normalizeChannelKey(rawTitle) {
+      if (/店內|店内|堂食/.test(rawTitle)) return "dine";
+      if (/美團|美团/.test(rawTitle)) return "meituan";
+      if (/淘寶|淘宝|閃購|闪购/.test(rawTitle)) return "taobao";
+      return "meituan";
     }
 
     function splitSections(rawText) {
@@ -676,7 +993,7 @@
         const start = matches[i].index;
         const end = i + 1 < matches.length ? matches[i + 1].index : rawText.length;
         sections.push({
-          key: normalizeTitle(matches[i][1]),
+          key: normalizeChannelKey(matches[i][1]),
           body: rawText.slice(start, end),
         });
       }
@@ -702,8 +1019,8 @@
       };
     }
 
-    function sectionCompleteness(sec) {
-      return [sec.gross, sec.rev, sec.disc].filter((v) => v != null).length;
+    function completeness(obj) {
+      return [obj.gross, obj.disc, obj.rev].filter((v) => v != null).length;
     }
 
     function extractMoneyList(text) {
@@ -729,84 +1046,34 @@
 
       for (const sec of sections) {
         const parsed = parseLabeledSection(sec.body);
-        if (sectionCompleteness(parsed) === 0) continue;
+        if (completeness(parsed) === 0) continue;
         const prev = map.get(sec.key);
-        if (!prev || sectionCompleteness(parsed) > sectionCompleteness(prev)) {
+        if (!prev || completeness(parsed) >= completeness(prev)) {
           map.set(sec.key, parsed);
         }
       }
-      return { rawText, sectionsMap: map };
+      return { rawText, map };
     }
 
-    function mergeSectionMaps(maps) {
-      const merged = new Map();
-      for (const m of maps) {
-        for (const [key, val] of m.entries()) {
-          const prev = merged.get(key);
-          if (!prev) {
-            merged.set(key, { ...val });
-          } else {
-            merged.set(key, {
-              gross: val.gross ?? prev.gross,
-              rev: val.rev ?? prev.rev,
-              disc: val.disc ?? prev.disc,
-            });
-          }
-        }
-      }
-      return merged;
-    }
-
-    function buildParsedFromMerged(merged, fallbackTexts = []) {
-      const dine = merged.get("店内销售") || { gross: null, rev: null, disc: null };
-      let delivGross = null, delivRev = null, delivDisc = null;
-      const usedKeys = [];
-
-      for (const [key, val] of merged.entries()) {
-        if (key === "店内销售") continue;
-        usedKeys.push(key);
-        if (val.gross != null) delivGross = addMoney(delivGross, val.gross);
-        if (val.rev != null) delivRev = addMoney(delivRev, val.rev);
-        if (val.disc != null) delivDisc = addMoney(delivDisc, val.disc);
-      }
-
-      const grossDine = dine.gross;
-      const revDine = dine.rev;
-      const discDine = dine.disc;
-      const grossTotal = (grossDine != null && delivGross != null) ? addMoney(grossDine, delivGross) : null;
-      const revTotal = (revDine != null && delivRev != null) ? addMoney(revDine, delivRev) : null;
-
-      const parsed = {
-        grossTotal, grossDine, grossDelivery: delivGross,
-        revTotal, revDine, revDelivery: delivRev,
-        discDine, discDelivery: delivDisc,
+    function mergeChannelMaps(maps) {
+      const merged = {
+        dine: { gross: null, disc: null, rev: null },
+        meituan: { gross: null, disc: null, rev: null },
+        taobao: { gross: null, disc: null, rev: null },
       };
-
-      const hit = Object.values(parsed).filter((v) => v != null).length;
-      if (hit === 0 && fallbackTexts.length) {
-        const nums = extractMoneyList(fallbackTexts.join("\n")).filter((n) => n >= 10 || n === 0);
-        if (nums.length >= 6) {
-          const gD = nums[0], rD = nums[1], dD = nums[2];
-          const gX = nums[3], rX = nums[4], dX = nums[5];
-          const gT2 = nums.length >= 9 ? nums[6] : null;
-          const rT2 = nums.length >= 9 ? nums[7] : null;
-          const dT2 = nums.length >= 9 ? nums[8] : null;
-          return {
-            parsed: {
-              grossDine: gD, revDine: rD, discDine: dD,
-              grossDelivery: addMoney(gX, gT2),
-              revDelivery: addMoney(rX, rT2),
-              discDelivery: addMoney(dX, dT2),
-              grossTotal: addMoney(gD, addMoney(gX, gT2)),
-              revTotal: addMoney(rD, addMoney(rX, rT2)),
-            },
-            hit: 0,
-            usedKeys,
-            fallbackUsed: true,
+      for (const m of maps) {
+        for (const key of ["dine", "meituan", "taobao"]) {
+          const cur = m.get(key);
+          if (!cur) continue;
+          const prev = merged[key];
+          merged[key] = {
+            gross: completeness(cur) > completeness(prev) ? (cur.gross ?? prev.gross) : (prev.gross ?? cur.gross),
+            disc: completeness(cur) > completeness(prev) ? (cur.disc ?? prev.disc) : (prev.disc ?? cur.disc),
+            rev: completeness(cur) > completeness(prev) ? (cur.rev ?? prev.rev) : (prev.rev ?? cur.rev),
           };
         }
       }
-      return { parsed, hit, usedKeys, fallbackUsed: false };
+      return merged;
     }
 
     async function runScreenshotParse(mode) {
@@ -816,32 +1083,39 @@
       }
       const files = mode === "pair" ? currentFiles.slice(0, 2) : [currentFiles[0]];
       document.getElementById("ocrStatus").textContent =
-        mode === "pair" ? `正在合并解析 ${files.length} 张截图（按区块去重）...` : "正在进行单张截图解析...";
+        mode === "pair" ? `正在合并解析 ${files.length} 张截图（按渠道去重）...` : "正在进行单张截图解析...";
 
       try {
         const results = [];
         for (const f of files) {
           results.push(await ocrOneScreenshot(f));
         }
-        const merged = mergeSectionMaps(results.map((r) => r.sectionsMap));
-        const { parsed, hit, usedKeys, fallbackUsed } = buildParsedFromMerged(
-          merged,
-          results.map((r) => r.rawText)
-        );
-        const hasDine = merged.has("店内销售");
-        const note = fallbackUsed
-          ? "标题未识别完整，已按顺序数字兜底填入，请核对后再确认。"
-          : "";
-        openReviewBox(parsed, note);
+        const channels = mergeChannelMaps(results.map((r) => r.map));
+        const hitCount = ["dine", "meituan", "taobao"].reduce((acc, k) => acc + completeness(channels[k]), 0);
+
+        let fallbackNote = "";
+        if (hitCount === 0) {
+          const nums = extractMoneyList(results.map((r) => r.rawText).join("\n")).filter((n) => n >= 10 || n === 0);
+          if (nums.length >= 6) {
+            channels.dine = { gross: nums[0], rev: nums[1], disc: nums[2] };
+            channels.meituan = { gross: nums[3], rev: nums[4], disc: nums[5] };
+            if (nums.length >= 9) {
+              channels.taobao = { gross: nums[6], rev: nums[7], disc: nums[8] };
+            }
+            fallbackNote = "标题未识别完整，已按顺序数字兜底填入";
+          }
+        }
+
+        openReviewBox(channels, fallbackNote);
+        const foundKeys = ["dine", "meituan", "taobao"].filter((k) => completeness(channels[k]) > 0);
         document.getElementById("ocrStatus").textContent =
-          `${mode === "pair" ? "两张合并" : "单张"}解析完成（提取 ${hit}/8 项；堂食:${hasDine ? "有" : "无"}；外卖区块:${usedKeys.join("+") || "无"}）。`;
+          `${mode === "pair" ? "两张合并" : "单张"}解析完成（提取 ${hitCount}/9 项；渠道:${foundKeys.join("+") || "兜底"}）。`;
       } catch (err) {
-        openReviewBox({}, "OCR 识别异常，可手动填写后确认。");
+        openReviewBox({}, "OCR 识别异常，可手动填写后确认");
         document.getElementById("ocrStatus").textContent = `解析失败：${err.message}`;
       }
     }
 
-    // 放大预览
     const lightbox = document.getElementById("lightbox");
     const lightboxStage = document.getElementById("lightboxStage");
     const lightboxImg = document.getElementById("lightboxImg");
@@ -1057,7 +1331,8 @@
 
     function updateUndoButton() {
       const store = readStore();
-      document.getElementById("undoCumBtn").style.display = store.prevCumSnapshot ? "inline-block" : "none";
+      const prof = getActiveProfile(store);
+      document.getElementById("undoCumBtn").style.display = prof.prevCumSnapshot ? "inline-block" : "none";
     }
 
     function initMonthSelectors(iso) {
@@ -1085,12 +1360,13 @@
       const m = Number(document.getElementById("monthNum").value);
       const days = daysInMonth(y, m);
       const store = readStore();
+      const prof = getActiveProfile(store);
       const rows = [];
       let sumDine = 0, sumDeliv = 0, sumTotal = 0, hitCount = 0;
 
       for (let d = 1; d <= days; d++) {
         const key = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-        const rec = store.dailyRecords[key];
+        const rec = prof.dailyRecords[key];
         if (rec && (rec.revDine !== "" || rec.revDelivery !== "" || rec.revTotal !== "")) {
           const dine = Number(rec.revDine || 0);
           const deliv = Number(rec.revDelivery || 0);
@@ -1101,11 +1377,11 @@
           rows.push({ key, dine: null, deliv: null, total: null, hasData: false });
         }
       }
-      return { y, m, rows, sumDine, sumDeliv, sumTotal, hitCount };
+      return { y, m, storeName: prof.name, rows, sumDine, sumDeliv, sumTotal, hitCount };
     }
 
     function renderMonthTable() {
-      const { y, m, rows, sumDine, sumDeliv, sumTotal, hitCount } = buildMonthRows();
+      const { y, m, storeName, rows, sumDine, sumDeliv, sumTotal, hitCount } = buildMonthRows();
       const tbody = document.getElementById("monthTableBody");
       tbody.innerHTML = rows.map(r => `
         <tr>
@@ -1122,8 +1398,65 @@
           <td>${fmt(sumTotal)}</td>
         </tr>
       `;
-      document.getElementById("monthStatus").textContent = `已调取 ${y}年${m}月 共 ${rows.length} 天（有记录 ${hitCount} 天）`;
+      document.getElementById("monthStatus").textContent = `「${storeName}」已调取 ${y}年${m}月 共 ${rows.length} 天（有记录 ${hitCount} 天）`;
     }
+
+    document.getElementById("storeSelect").addEventListener("change", (e) => {
+      const store = readStore();
+      const targetId = e.target.value;
+      if (!store.stores[targetId]) return;
+      store.activeStoreId = targetId;
+      writeStore(store);
+      loadActiveStoreToUI();
+      document.getElementById("output").value = "";
+      document.getElementById("copyStatus").textContent = `已切换至「${store.stores[targetId].name}」`;
+    });
+
+    document.getElementById("toggleNewStoreBtn").addEventListener("click", () => {
+      const panel = document.getElementById("newStorePanel");
+      panel.style.display = panel.style.display === "block" ? "none" : "block";
+      if (panel.style.display === "block") document.getElementById("newStoreNameInput").focus();
+    });
+
+    document.getElementById("cancelNewStoreBtn").addEventListener("click", () => {
+      document.getElementById("newStoreNameInput").value = "";
+      document.getElementById("newStorePanel").style.display = "none";
+    });
+
+    document.getElementById("createStoreBtn").addEventListener("click", () => {
+      const input = document.getElementById("newStoreNameInput");
+      const name = input.value.trim();
+      if (!name) {
+        document.getElementById("dateLoadStatus").textContent = "请先输入新门店名称";
+        return;
+      }
+      const store = readStore();
+      const id = `store_${Date.now()}`;
+      store.stores[id] = makeEmptyStoreProfile(name);
+      store.activeStoreId = id;
+      writeStore(store);
+      input.value = "";
+      document.getElementById("newStorePanel").style.display = "none";
+      loadActiveStoreToUI();
+      document.getElementById("output").value = "";
+      document.getElementById("dateLoadStatus").textContent = `已新建并切换至「${name}」`;
+    });
+
+    document.getElementById("renameStoreBtn").addEventListener("click", () => {
+      const store = readStore();
+      const prof = getActiveProfile(store);
+      const nextName = prompt("修改当前门店名称：", prof.name);
+      if (nextName == null) return;
+      const clean = nextName.trim();
+      if (!clean) return;
+      prof.name = clean;
+      prof.base.storeName = clean;
+      writeStore(store);
+      document.getElementById("storeName").value = clean;
+      renderStoreSelect(store);
+      renderMonthTable();
+      document.getElementById("dateLoadStatus").textContent = `已重命名为「${clean}」`;
+    });
 
     document.getElementById("reportDate").addEventListener("change", (e) => {
       const iso = e.target.value;
@@ -1141,7 +1474,7 @@
       generateReport();
     });
     document.getElementById("clearTodayBtn").addEventListener("click", () => {
-      if (!confirm("确定清空当前日期的输入吗？")) return;
+      if (!confirm("确定清空当前门店当前日期的输入吗？")) return;
       [...FIELD_KEYS, "todayCost"].forEach(id => document.getElementById(id).value = "");
       document.getElementById("ocrStatus").textContent = "已清空今日输入";
     });
@@ -1164,67 +1497,70 @@
         return;
       }
       const store = readStore();
-      if (store.lastCumCommitDate === lastCalc.dateStr) {
-        if (!confirm(`${lastCalc.dateStr} 今天已经更新过一次“昨日累计”，确定还要再次累加吗？`)) return;
+      const prof = getActiveProfile(store);
+      if (prof.lastCumCommitDate === lastCalc.dateStr) {
+        if (!confirm(`「${prof.name}」${lastCalc.dateStr} 今天已经更新过一次“昨日累计”，确定还要再次累加吗？`)) return;
       }
-      store.prevCumSnapshot = {
+      prof.prevCumSnapshot = {
         prevCumRevenue: Number(document.getElementById("prevCumRevenue").value || 0),
         prevCumCost: Number(document.getElementById("prevCumCost").value || 0),
-        lastCumCommitDate: store.lastCumCommitDate,
+        lastCumCommitDate: prof.lastCumCommitDate,
       };
       const newRev = Number(lastCalc.cumRev.toFixed(2));
       const newCost = Number(lastCalc.cumCost.toFixed(2));
       document.getElementById("prevCumRevenue").value = newRev;
       document.getElementById("prevCumCost").value = newCost;
-      store.base = {
-        ...store.base,
-        storeName: document.getElementById("storeName").value.trim(),
+      prof.base = {
+        ...prof.base,
+        storeName: document.getElementById("storeName").value.trim() || prof.name,
         prevCumRevenue: newRev,
         prevCumCost: newCost,
         revenueTarget: document.getElementById("revenueTarget").value.trim(),
         marginTarget: document.getElementById("marginTarget").value.trim(),
+        brushOrder: Number(document.getElementById("brushOrder").value || 0),
       };
-      store.lastCumCommitDate = lastCalc.dateStr;
+      prof.lastCumCommitDate = lastCalc.dateStr;
       writeStore(store);
       updateUndoButton();
-      document.getElementById("copyStatus").textContent = `已更新昨日累计（${lastCalc.dateStr}），明天可直接继续`;
+      document.getElementById("copyStatus").textContent = `已更新「${prof.name}」昨日累计（${lastCalc.dateStr}）`;
     });
 
     document.getElementById("undoCumBtn").addEventListener("click", () => {
       const store = readStore();
-      if (!store.prevCumSnapshot) return;
-      const snap = store.prevCumSnapshot;
+      const prof = getActiveProfile(store);
+      if (!prof.prevCumSnapshot) return;
+      const snap = prof.prevCumSnapshot;
       document.getElementById("prevCumRevenue").value = snap.prevCumRevenue;
       document.getElementById("prevCumCost").value = snap.prevCumCost;
-      store.base.prevCumRevenue = snap.prevCumRevenue;
-      store.base.prevCumCost = snap.prevCumCost;
-      store.lastCumCommitDate = snap.lastCumCommitDate || "";
-      store.prevCumSnapshot = null;
+      prof.base.prevCumRevenue = snap.prevCumRevenue;
+      prof.base.prevCumCost = snap.prevCumCost;
+      prof.lastCumCommitDate = snap.lastCumCommitDate || "";
+      prof.prevCumSnapshot = null;
       writeStore(store);
       updateUndoButton();
-      document.getElementById("copyStatus").textContent = "已撤销上次累计更新";
+      document.getElementById("copyStatus").textContent = `已撤销「${prof.name}」上次累计更新`;
     });
 
     document.getElementById("refreshMonthBtn").addEventListener("click", renderMonthTable);
     document.getElementById("monthYear").addEventListener("change", renderMonthTable);
     document.getElementById("monthNum").addEventListener("change", renderMonthTable);
     document.getElementById("copyMonthBtn").addEventListener("click", async () => {
-      const { y, m, rows, sumDine, sumDeliv, sumTotal } = buildMonthRows();
+      const { y, m, storeName, rows, sumDine, sumDeliv, sumTotal } = buildMonthRows();
       const lines = [
-        `${y}年${m}月日报明细`,
+        `${storeName} ${y}年${m}月日报明细`,
         "日期\t堂食\t外卖\t总计",
         ...rows.map(r => r.hasData ? `${r.key}\t${fmt(r.dine)}\t${fmt(r.deliv)}\t${fmt(r.total)}` : `${r.key}\t—\t—\t—`),
         `合计\t${fmt(sumDine)}\t${fmt(sumDeliv)}\t${fmt(sumTotal)}`
       ];
       await navigator.clipboard.writeText(lines.join("\n"));
-      document.getElementById("monthStatus").textContent = `已复制 ${y}年${m}月 逐日明细`;
+      document.getElementById("monthStatus").textContent = `已复制「${storeName}」${y}年${m}月 逐日明细`;
     });
 
     document.getElementById("exportBackupBtn").addEventListener("click", () => {
       const area = document.getElementById("backupArea");
       area.style.display = "block";
-      document.getElementById("backupText").value = localStorage.getItem(STORAGE_KEY) || "{}";
-      document.getElementById("dateLoadStatus").textContent = "已生成本地备份 JSON，可复制保存";
+      document.getElementById("backupText").value = JSON.stringify(readStore(), null, 2);
+      document.getElementById("dateLoadStatus").textContent = "已生成多店备份 JSON，可复制保存";
     });
     document.getElementById("toggleImportBtn").addEventListener("click", () => {
       const area = document.getElementById("backupArea");
@@ -1239,9 +1575,10 @@
     document.getElementById("applyBackupBtn").addEventListener("click", () => {
       try {
         const parsed = JSON.parse(document.getElementById("backupText").value);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-        loadSaved();
-        document.getElementById("dateLoadStatus").textContent = "备份已恢复";
+        const normalized = normalizeMultiStore(parsed);
+        writeStore(normalized);
+        loadActiveStoreToUI();
+        document.getElementById("dateLoadStatus").textContent = "多店备份已恢复";
       } catch {
         document.getElementById("dateLoadStatus").textContent = "JSON 格式不正确，恢复失败";
       }
