@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>门店日报生成器</title>
-    <link rel="apple-touch-icon" sizes="180x180" href="./icon.png.PNG?v=5" />
-<link rel="icon" type="image/png" sizes="512x512" href="./icon.png.PNG?v=5" />
-<meta name="apple-mobile-web-app-title" content="7个帽" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon.png?v=6" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon.png?v=6" />
+  <meta name="apple-mobile-web-app-title" content="7个帽" />
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
@@ -227,7 +227,6 @@
     tr.total-row td { background: #f0f7ff; font-weight: 700; color: #0958d9; }
     .backup-area { margin-top: 8px; display: none; }
 
-    /* 放大预览遮罩与缩放方框（透明底、透明边框） */
     .lightbox {
       position: fixed;
       inset: 0;
@@ -292,7 +291,7 @@
       <h1>使用说明</h1>
       <ol class="guide-list">
         <li><strong>按日记忆与回填</strong>：切换“日期”时会自动调出该日已保存的数据；首次录入或修改后生成日报，系统会同步存入本地日历账本。</li>
-        <li><strong>优先截图解析</strong>：上传营业图后可点击预览图双指缩放核对；识别结果先进入“确认与修改”面板，核对无误再点“确认并填入下方”。</li>
+        <li><strong>优先截图解析</strong>：支持单张完整长图或多张截图合并（自动累加美团外卖、淘宝闪购等外卖平台）；识别结果先进入“确认与修改”面板，核对无误再点“确认并填入下方”。</li>
         <li><strong>成本必填与累计安全</strong>：“今日订货/原材料成本”为必填项；更新“昨日累计”时会防同日误加，并支持“撤销上次累计更新”。</li>
         <li><strong>复制、存图与月报查看</strong>：生成后可直接点右侧大号“一键复制”或导出长图；底部可按年/月调取明细。</li>
       </ol>
@@ -349,7 +348,8 @@
 
     <div class="card">
       <h2>2. 上传营业截图 &amp; 输入订货金额</h2>
-      <input id="imgInput" type="file" accept="image/*" />
+      <input id="imgInput" type="file" accept="image/*" multiple />
+      <div class="hint">可一次选 1 张完整营业构成图，或按住多选 2 张截图合并识别。</div>
       <img id="previewImg" class="preview" alt="截图预览（点击放大）" title="点击放大预览" />
       <div class="hint" id="previewHint" style="display:none;">点击上方图片可放大缩放核对，点击方框外关闭。</div>
       <div class="btns">
@@ -457,7 +457,6 @@
     </div>
   </div>
 
-  <!-- 点击放大预览遮罩 -->
   <div id="lightbox" class="lightbox" aria-hidden="true">
     <div id="lightboxStage" class="lightbox-stage">
       <img id="lightboxImg" alt="放大预览图" />
@@ -479,6 +478,7 @@
       "discDine", "discDelivery"
     ];
     let currentFile = null;
+    let currentFiles = [];
     let lastCalc = null;
 
     function todayISO() {
@@ -512,6 +512,10 @@
 
     function fmt(n) {
       return Number(n).toFixed(2);
+    }
+
+    function addMoney(a, b) {
+      return Number(((a || 0) + (b || 0)).toFixed(2));
     }
 
     function loadSaved() {
@@ -678,47 +682,105 @@
       };
     }
 
-    async function recognizeAsList(file) {
-      const listBlob = await cropToBlob(file, 0.0, 0.30, 1.0, 0.65, 2.0, false);
-      const r = await Tesseract.recognize(listBlob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
-      const rawText = (r.data.text || "").replace(/\r/g, "");
+    function splitSections(rawText) {
+      const headerRegex = /(店内销售|美团外卖|淘宝闪购|饿了么|京东外卖|抖音外卖|外卖)/g;
+      const matches = [...rawText.matchAll(headerRegex)];
+      if (!matches.length) return [];
+      const sections = [];
+      for (let i = 0; i < matches.length; i++) {
+        const start = matches[i].index;
+        const end = i + 1 < matches.length ? matches[i + 1].index : rawText.length;
+        sections.push({ title: matches[i][1], body: rawText.slice(start, end) });
+      }
+      return sections;
+    }
 
-      const dineIdx = rawText.search(/店内销售/);
-      const delivIdx = rawText.search(/美团外卖|外卖/);
-      let dineSec = "", delivSec = "";
-      if (dineIdx !== -1 && delivIdx !== -1) {
-        if (dineIdx < delivIdx) {
-          dineSec = rawText.slice(dineIdx, delivIdx);
-          delivSec = rawText.slice(delivIdx);
+    function parseSingleImageSections(rawText) {
+      const sections = splitSections(rawText);
+      let dine = { gross: null, rev: null, disc: null, has: false };
+      let deliv = { gross: 0, rev: 0, disc: 0, count: 0 };
+
+      for (const sec of sections) {
+        const parsed = parseLabeledSection(sec.body);
+        const hasAny = parsed.gross != null || parsed.rev != null || parsed.disc != null;
+        if (!hasAny) continue;
+
+        if (sec.title === "店内销售") {
+          dine = {
+            gross: parsed.gross ?? dine.gross,
+            rev: parsed.rev ?? dine.rev,
+            disc: parsed.disc ?? dine.disc,
+            has: true,
+          };
         } else {
-          delivSec = rawText.slice(delivIdx, dineIdx);
-          dineSec = rawText.slice(dineIdx);
+          deliv.gross = addMoney(deliv.gross, parsed.gross);
+          deliv.rev = addMoney(deliv.rev, parsed.rev);
+          deliv.disc = addMoney(deliv.disc, parsed.disc);
+          deliv.count += 1;
         }
-      } else if (dineIdx !== -1) {
-        dineSec = rawText.slice(dineIdx);
-      } else if (delivIdx !== -1) {
-        delivSec = rawText.slice(delivIdx);
+      }
+      return { dine, deliv };
+    }
+
+    async function recognizeAsList(files) {
+      const fileList = Array.isArray(files) ? files : [files];
+      let dine = { gross: null, rev: null, disc: null, has: false };
+      let deliv = { gross: 0, rev: 0, disc: 0, count: 0 };
+      const platformNotes = [];
+
+      for (const file of fileList) {
+        const listBlob = await cropToBlob(file, 0.0, 0.14, 1.0, 0.84, 2.2, false);
+        const r = await Tesseract.recognize(listBlob, "chi_sim+eng", { tessedit_pageseg_mode: "6" });
+        const rawText = (r.data.text || "").replace(/\r/g, "");
+
+        const one = parseSingleImageSections(rawText);
+        if (one.dine.has) {
+          dine = {
+            gross: one.dine.gross ?? dine.gross,
+            rev: one.dine.rev ?? dine.rev,
+            disc: one.dine.disc ?? dine.disc,
+            has: true,
+          };
+        }
+        if (one.deliv.count > 0) {
+          if (fileList.length === 1) {
+            deliv = one.deliv;
+          } else {
+            const key = `${one.deliv.gross}-${one.deliv.rev}-${one.deliv.disc}`;
+            if (!platformNotes.includes(key)) {
+              deliv.gross = addMoney(deliv.gross, one.deliv.gross);
+              deliv.rev = addMoney(deliv.rev, one.deliv.rev);
+              deliv.disc = addMoney(deliv.disc, one.deliv.disc);
+              deliv.count += one.deliv.count;
+              platformNotes.push(key);
+            }
+          }
+        }
       }
 
-      const dine = parseLabeledSection(dineSec);
-      const deliv = parseLabeledSection(delivSec);
+      const grossDine = dine.gross;
+      const revDine = dine.rev;
+      const discDine = dine.disc;
 
-      let grossDine = dine.gross, revDine = dine.rev, discDine = dine.disc;
-      let grossDelivery = deliv.gross, revDelivery = deliv.rev, discDelivery = deliv.disc;
+      const grossDelivery = deliv.count > 0 ? deliv.gross : null;
+      const revDelivery = deliv.count > 0 ? deliv.rev : null;
+      const discDelivery = deliv.count > 0 ? deliv.disc : null;
 
-      const nums = extractMoneyList(rawText).filter((n) => n >= 10 || n === 0);
-      if (grossDine == null && revDine == null && nums.length >= 6) {
-        grossDine = nums[0]; revDine = nums[1]; discDine = discDine ?? nums[2];
-        grossDelivery = grossDelivery ?? nums[3]; revDelivery = revDelivery ?? nums[4]; discDelivery = discDelivery ?? nums[5];
-      }
+      const grossTotal =
+        grossDine != null && grossDelivery != null ? addMoney(grossDine, grossDelivery) : null;
+      const revTotal =
+        revDine != null && revDelivery != null ? addMoney(revDine, revDelivery) : null;
 
-      const grossTotal = (grossDine != null && grossDelivery != null) ? Number((grossDine + grossDelivery).toFixed(2)) : null;
-      const revTotal = (revDine != null && revDelivery != null) ? Number((revDine + revDelivery).toFixed(2)) : null;
-
-      const parsed = { grossTotal, grossDine, grossDelivery, revTotal, revDine, revDelivery, discDine, discDelivery };
+      const parsed = {
+        grossTotal, grossDine, grossDelivery,
+        revTotal, revDine, revDelivery,
+        discDine, discDelivery,
+      };
       openReviewBox(parsed);
+
       const hit = Object.values(parsed).filter((v) => v != null).length;
-      document.getElementById("ocrStatus").textContent = `截图解析完成（已提取 ${hit}/8 项，已过滤占比/单量），请在上方核对后确认。`;
+      document.getElementById("ocrStatus").textContent =
+        `解析完成（${fileList.length} 张图，提取 ${hit}/8 项，外卖已合并 ${deliv.count} 个区块），请在上方核对后确认。`;
       return hit;
     }
 
@@ -748,17 +810,6 @@
         `照片解析完成（左:${n1.join("/") || "无"} | 中:${n2.join("/") || "无"} | 右:${n3.join("/") || "无"}），请在上方核对后确认。`;
     }
 
-    async function autoRecognize(file) {
-      const bmp = await createImageBitmap(file);
-      if (bmp.height / bmp.width > 1.45) {
-        const hit = await recognizeAsList(file);
-        if (hit < 3) await recognizeAsCards(file);
-      } else {
-        await recognizeAsCards(file);
-      }
-    }
-
-    // 预览放大缩放
     const lightbox = document.getElementById("lightbox");
     const lightboxStage = document.getElementById("lightboxStage");
     const lightboxImg = document.getElementById("lightboxImg");
@@ -816,22 +867,36 @@
     lightboxStage.addEventListener("pointercancel", releasePointer);
 
     document.getElementById("imgInput").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      currentFile = file;
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      currentFiles = files;
+      currentFile = files[0];
+
       const img = document.getElementById("previewImg");
-      img.src = URL.createObjectURL(file);
+      img.src = URL.createObjectURL(files[0]);
       img.style.display = "block";
       document.getElementById("previewHint").style.display = "block";
-      document.getElementById("ocrStatus").textContent = "正在解析截图...";
-      try { await autoRecognize(file); }
-      catch (err) { openReviewBox({}); document.getElementById("ocrStatus").textContent = `解析失败（${err.message}），可手动填写后确认。`; }
+      document.getElementById("ocrStatus").textContent = `正在解析 ${files.length} 张截图...`;
+
+      try {
+        const bmp = await createImageBitmap(files[0]);
+        if (bmp.height / bmp.width > 1.35) {
+          const hit = await recognizeAsList(files);
+          if (hit < 3) await recognizeAsCards(files[0]);
+        } else {
+          await recognizeAsCards(files[0]);
+        }
+      } catch (err) {
+        openReviewBox({});
+        document.getElementById("ocrStatus").textContent = `解析失败（${err.message}），可手动填写后确认。`;
+      }
     });
 
     document.getElementById("reListBtn").addEventListener("click", async () => {
-      if (!currentFile) return;
-      document.getElementById("ocrStatus").textContent = "正在按“截图”重新解析...";
-      await recognizeAsList(currentFile);
+      const targets = currentFiles.length ? currentFiles : (currentFile ? [currentFile] : []);
+      if (!targets.length) return;
+      document.getElementById("ocrStatus").textContent = "正在按“截图”重新解析（含淘宝闪购合并）...";
+      await recognizeAsList(targets);
     });
     document.getElementById("reCardsBtn").addEventListener("click", async () => {
       if (!currentFile) return;
